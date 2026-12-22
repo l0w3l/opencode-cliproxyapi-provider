@@ -5,6 +5,17 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-22
+
+### Added
+
+- CLIProxyAPI server URL field in the `/connect` flow (TUI, Desktop, and CLI). The URL is stored with the connection and defaults to `http://localhost:8317/v1`.
+- The URL prompt is hidden when a URL is configured through the plugin option `baseURL`, `CLIPROXY_BASE_URL`, or `providers.<id>.settings.baseURL`.
+
+### Fixed
+
+- Removing a connection restores the configured or default CLIProxyAPI URL instead of keeping the previous connection's URL.
+
 ## [1.0.0] - 2026-12-22
 
 ### Added

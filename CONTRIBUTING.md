@@ -18,6 +18,7 @@ npm run check   # typecheck + tests + build
 
 - `src/index.ts` — OpenCode V2 plugin entry (`Plugin.define`), integration/provider/tool transforms, refresh scheduler, and event handling.
 - `src/options.ts` — plugin option parsing and defaults.
+- `src/base-url.ts` — server URL resolution, connection metadata handling, and the `/connect` URL field.
 - `src/catalog.ts` — CLIProxyAPI `/v1/models` and Codex catalog requests/parsing.
 - `src/metadata.ts` — optional models.dev catalog parsing and aliases.
 - `src/known.ts` — lookup over OpenCode's built-in provider/model catalog.

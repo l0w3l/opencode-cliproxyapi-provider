@@ -20,7 +20,7 @@
 opencode plugin add opencode-cliproxyapi-provider@latest
 ```
 
-Затем откройте OpenCode, выполните `/connect`, выберите **CLIProxyAPI** и вставьте API-ключ. Модели появятся в `/models`.
+Затем выполните `/connect` в TUI или Desktop (или `opencode auth login`), выберите **CLIProxyAPI**, укажите адрес сервера (по умолчанию подставлен локальный `http://localhost:8317/v1`) и вставьте API-ключ. Модели появятся в `/models`.
 
 Чтобы задать адрес сервера или ключ через конфиг, отредактируйте `~/.config/opencode/opencode.jsonc`:
 
@@ -41,13 +41,13 @@ opencode plugin add opencode-cliproxyapi-provider@latest
 
 Также поддерживаются переменные окружения `CLIPROXY_BASE_URL` и `CLIPROXY_API_KEY`. Если фоновый сервис OpenCode уже запущен, после их изменения выполните `opencode service restart`.
 
-Существующие настройки `providers.cliproxyapi` (`settings.baseURL`, `settings.apiKey`) подхватываются автоматически. Статический список `providers.cliproxyapi.models` перекрывает обнаруженные модели — оставляйте в нём только нужные переопределения.
+Существующие настройки `providers.cliproxyapi` (`settings.baseURL`, `settings.apiKey`) подхватываются автоматически. Если URL не задан через опции плагина, `CLIPROXY_BASE_URL` или `providers.cliproxyapi.settings.baseURL`, `/connect` запросит адрес сервера и сохранит его в подключении. Настроенный URL имеет приоритет над адресом из подключения, а поле URL в `/connect` скрывается. Статический список `providers.cliproxyapi.models` перекрывает обнаруженные модели — оставляйте в нём только нужные переопределения.
 
 ## Опции
 
 | Опция | По умолчанию | Описание |
 | --- | --- | --- |
-| `baseURL` | `http://localhost:8317/v1` | Адрес CLIProxyAPI с `/v1` или без. |
+| `baseURL` | `http://localhost:8317/v1` | Адрес CLIProxyAPI с `/v1` или без. Скрывает запрос URL в `/connect`. |
 | `apiKey` | — | API-ключ CLIProxyAPI. |
 | `providerID` | `cliproxyapi` | ID провайдера в `providerID/modelID`. |
 | `providerName` | `CLIProxyAPI` | Отображаемое имя в `/models` и `/connect`. |

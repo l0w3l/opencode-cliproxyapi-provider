@@ -20,7 +20,7 @@ OpenCode V2 plugin that connects [CLIProxyAPI](https://github.com/router-for-me/
 opencode plugin add opencode-cliproxyapi-provider@latest
 ```
 
-Then open OpenCode, run `/connect`, select **CLIProxyAPI** and paste your API key. Models will appear in `/models`.
+Then run `/connect` in the TUI or Desktop (or `opencode auth login`), select **CLIProxyAPI**, set the server URL (prefilled with the local default `http://localhost:8317/v1`) and paste your API key. Models will appear in `/models`.
 
 To configure the server URL or API key through config, edit `~/.config/opencode/opencode.jsonc`:
 
@@ -41,13 +41,13 @@ To configure the server URL or API key through config, edit `~/.config/opencode/
 
 Environment variables `CLIPROXY_BASE_URL` and `CLIPROXY_API_KEY` are also supported. If OpenCode's background service is already running, run `opencode service restart` after changing them.
 
-Existing `providers.cliproxyapi` settings (`settings.baseURL`, `settings.apiKey`) are used automatically. A static `providers.cliproxyapi.models` map overrides discovered models; keep only the entries you want to customize.
+Existing `providers.cliproxyapi` settings (`settings.baseURL`, `settings.apiKey`) are used automatically. When no URL is configured through the plugin options, `CLIPROXY_BASE_URL`, or `providers.cliproxyapi.settings.baseURL`, `/connect` asks for the server URL and stores it with the connection. Configured URLs take precedence over the connection URL and hide the URL prompt. A static `providers.cliproxyapi.models` map overrides discovered models; keep only the entries you want to customize.
 
 ## Options
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `baseURL` | `http://localhost:8317/v1` | CLIProxyAPI URL, with or without `/v1`. |
+| `baseURL` | `http://localhost:8317/v1` | CLIProxyAPI URL, with or without `/v1`. Hides the URL prompt in `/connect`. |
 | `apiKey` | — | CLIProxyAPI API key. |
 | `providerID` | `cliproxyapi` | Provider ID used in `providerID/modelID`. |
 | `providerName` | `CLIProxyAPI` | Display name in `/models` and `/connect`. |

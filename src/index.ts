@@ -1,22 +1,17 @@
 import { Integration, Plugin } from "@opencode/plugin"
+import { CONNECT_BASE_URL_FIELD, credentialBaseURL, resolveBaseURL } from "./base-url.js"
 import {
   CatalogRequestError,
   discoverCodexCatalog,
   discoverModels,
   errorMessage,
-  normalizeBaseURL,
   type CatalogModel,
   type CodexModel,
 } from "./catalog.js"
 import { KnownCatalog } from "./known.js"
 import { fetchRawModelCatalog, type RawModelCatalog } from "./metadata.js"
 import { basePackage, buildModels } from "./models.js"
-import {
-  DEFAULT_BASE_URL,
-  readOptions,
-  stringOption,
-  type PluginOptions,
-} from "./options.js"
+import { readOptions, stringOption, type PluginOptions } from "./options.js"
 
 const PLUGIN_ID = "opencode-cliproxyapi-provider"
 const STARTUP_WAIT_MS = 2_500
@@ -37,6 +32,9 @@ type ApiKeySource = "option" | "credential" | "env" | "config"
 
 type RuntimeState = {
   baseURL: string
+  ownBaseURL: string
+  writtenBaseURL?: string
+  showBaseURLField: boolean
   apiKey?: string
   apiKeySource?: ApiKeySource
   providerID: string
@@ -67,9 +65,15 @@ export const CLIProxyAPIPlugin = Plugin.define({
     const integrationID = options.providerID
     const lifecycle = new AbortController()
 
+    const initialBase = resolveBaseURL({
+      options,
+      envBaseURL: process.env.CLIPROXY_BASE_URL,
+    })
     const initialKey = options.apiKey ?? stringOption(process.env.CLIPROXY_API_KEY)
     const state: RuntimeState = {
-      baseURL: initialBaseURL(options),
+      baseURL: initialBase.baseURL,
+      ownBaseURL: initialBase.ownBaseURL,
+      showBaseURLField: initialBase.showBaseURLField,
       ...(initialKey ? { apiKey: initialKey } : {}),
       ...(initialKey
         ? { apiKeySource: (options.apiKey ? "option" : "env") as ApiKeySource }
@@ -109,7 +113,11 @@ export const CLIProxyAPIPlugin = Plugin.define({
       })
       editor.method.update({
         integrationID,
-        method: { type: "key", label: `${state.providerName} API key` },
+        method: {
+          type: "key",
+          label: `${state.providerName} API key`,
+          ...(state.showBaseURLField ? { form: [{ ...CONNECT_BASE_URL_FIELD }] } : {}),
+        },
       })
       editor.method.update({
         integrationID,
@@ -141,6 +149,8 @@ export const CLIProxyAPIPlugin = Plugin.define({
         knownCatalog,
       })
       const providerID = state.providerID
+      const ownBaseURL = state.ownBaseURL
+      state.writtenBaseURL = ownBaseURL
       const injectAPIKey =
         state.apiKey !== undefined &&
         (state.apiKeySource === "option" || state.apiKeySource === "env")
@@ -152,7 +162,7 @@ export const CLIProxyAPIPlugin = Plugin.define({
         provider.integrationID = Integration.ID.make(integrationID)
         provider.settings = {
           ...settings,
-          baseURL: state.baseURL,
+          baseURL: ownBaseURL,
           provider: providerID,
           ...(injectAPIKey ? { apiKey: state.apiKey } : {}),
         }
@@ -182,18 +192,24 @@ export const CLIProxyAPIPlugin = Plugin.define({
       })
     })
 
-    async function resolveActiveCredential(): Promise<{ key?: string; connection?: Connection }> {
+    async function resolveActiveCredential(): Promise<{
+      key?: string
+      baseURL?: string
+      connection?: Connection
+    }> {
       try {
         const connection = await ctx.integration.connection.active(integrationID)
         if (!connection) return {}
         const credential = await ctx.integration.connection.resolve(connection)
+        const baseURL = credentialBaseURL(credential?.metadata)
+        const withBaseURL = baseURL ? { baseURL } : {}
         if (credential?.type === "key" && credential.key.trim() !== "") {
-          return { key: credential.key.trim(), connection }
+          return { key: credential.key.trim(), ...withBaseURL, connection }
         }
         if (credential?.type === "oauth" && credential.access.trim() !== "") {
-          return { key: credential.access.trim(), connection }
+          return { key: credential.access.trim(), ...withBaseURL, connection }
         }
-        return { connection }
+        return { ...withBaseURL, connection }
       } catch {
         return {}
       }
@@ -212,19 +228,15 @@ export const CLIProxyAPIPlugin = Plugin.define({
       const info = await getProviderInfo()
       const providerBaseURL =
         typeof info?.settings?.baseURL === "string" ? info.settings.baseURL : undefined
-      const rawBaseURL =
-        options.baseURL ??
-        stringOption(process.env.CLIPROXY_BASE_URL) ??
-        providerBaseURL ??
-        DEFAULT_BASE_URL
-      let baseURL = DEFAULT_BASE_URL
-      try {
-        baseURL = normalizeBaseURL(rawBaseURL)
-      } catch {
-        baseURL = DEFAULT_BASE_URL
-      }
-
       const active = await resolveActiveCredential()
+      const resolvedBase = resolveBaseURL({
+        options,
+        envBaseURL: process.env.CLIPROXY_BASE_URL,
+        credentialBaseURL: active.baseURL,
+        providerBaseURL,
+        writtenBaseURL: state.writtenBaseURL,
+      })
+
       let apiKey: string | undefined
       let apiKeySource: ApiKeySource | undefined
       if (options.apiKey) {
@@ -254,19 +266,39 @@ export const CLIProxyAPIPlugin = Plugin.define({
         }
       }
 
-      return { baseURL, apiKey, apiKeySource, connection: active.connection, info }
+      return {
+        baseURL: resolvedBase.baseURL,
+        ownBaseURL: resolvedBase.ownBaseURL,
+        showBaseURLField: resolvedBase.showBaseURLField,
+        apiKey,
+        apiKeySource,
+        connection: active.connection,
+        info,
+      }
     }
 
     function applyResolved(resolved: {
       baseURL: string
+      ownBaseURL: string
+      showBaseURLField: boolean
       apiKey?: string
       apiKeySource?: ApiKeySource
-    }): { baseChanged: boolean; keyChanged: boolean; changed: boolean } {
+    }): {
+      baseChanged: boolean
+      ownBaseChanged: boolean
+      formChanged: boolean
+      keyChanged: boolean
+      changed: boolean
+    } {
       const baseChanged = resolved.baseURL !== state.baseURL
+      const ownBaseChanged = resolved.ownBaseURL !== state.ownBaseURL
+      const formChanged = resolved.showBaseURLField !== state.showBaseURLField
       const keyChanged =
         (resolved.apiKey ?? "") !== (state.apiKey ?? "") ||
         resolved.apiKeySource !== state.apiKeySource
       state.baseURL = resolved.baseURL
+      state.ownBaseURL = resolved.ownBaseURL
+      state.showBaseURLField = resolved.showBaseURLField
       state.apiKey = resolved.apiKey
       state.apiKeySource = resolved.apiKeySource
       if (baseChanged) {
@@ -276,7 +308,13 @@ export const CLIProxyAPIPlugin = Plugin.define({
         state.lastError = undefined
         lastLoggedCatalog = ""
       }
-      return { baseChanged, keyChanged, changed: baseChanged || keyChanged }
+      return {
+        baseChanged,
+        ownBaseChanged,
+        formChanged,
+        keyChanged,
+        changed: baseChanged || ownBaseChanged || keyChanged,
+      }
     }
 
     async function setConnectionStatus(
@@ -303,12 +341,21 @@ export const CLIProxyAPIPlugin = Plugin.define({
       }
     }
 
+    async function safeIntegrationReload() {
+      try {
+        await ctx.integration.reload()
+      } catch (error) {
+        logWarn(`Failed to reload integrations: ${errorMessage(error)}`)
+      }
+    }
+
     async function doRefresh(reason: string): Promise<RefreshOutcome> {
       const at = Date.now()
       state.lastAttemptAt = at
       try {
         const resolved = await resolveEffectiveConfig()
         const config = applyResolved(resolved)
+        if (config.formChanged) await safeIntegrationReload()
         const rawURL = options.modelMetadataURL
         const rawDue = Boolean(
           rawURL && (!state.rawMetadata || at - state.rawMetadataFetchedAt > RAW_METADATA_TTL_MS),
@@ -455,8 +502,13 @@ export const CLIProxyAPIPlugin = Plugin.define({
       if (stopped) return
       try {
         const resolved = await resolveEffectiveConfig()
+        if (resolved.showBaseURLField !== state.showBaseURLField) {
+          state.showBaseURLField = resolved.showBaseURLField
+          await safeIntegrationReload()
+        }
         if (
           resolved.baseURL !== state.baseURL ||
+          resolved.ownBaseURL !== state.ownBaseURL ||
           (resolved.apiKey ?? "") !== (state.apiKey ?? "") ||
           resolved.apiKeySource !== state.apiKeySource
         ) {
@@ -555,18 +607,6 @@ export { buildModels, displayName } from "./models.js"
 export type { BuildModelsInput } from "./models.js"
 export { readOptions } from "./options.js"
 export type { PluginOptions, PluginProtocol } from "./options.js"
-
-function initialBaseURL(options: PluginOptions): string {
-  for (const candidate of [options.baseURL, stringOption(process.env.CLIPROXY_BASE_URL)]) {
-    if (!candidate) continue
-    try {
-      return normalizeBaseURL(candidate)
-    } catch {
-      // Try the next source.
-    }
-  }
-  return DEFAULT_BASE_URL
-}
 
 function expandEnvTemplate(value: string): string | undefined {
   const trimmed = value.trim()
