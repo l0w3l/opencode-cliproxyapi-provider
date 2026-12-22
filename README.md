@@ -1,0 +1,93 @@
+# opencode-cliproxyapi-provider
+
+[![CI](https://github.com/l0w3l/opencode-cliproxyapi-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/l0w3l/opencode-cliproxyapi-provider/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/opencode-cliproxyapi-provider.svg)](https://www.npmjs.com/package/opencode-cliproxyapi-provider)
+[![Downloads](https://img.shields.io/npm/dm/opencode-cliproxyapi-provider.svg)](https://www.npmjs.com/package/opencode-cliproxyapi-provider)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+**English** | [Русский](README.ru.md)
+
+OpenCode V2 plugin that connects [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) as a provider and loads available models dynamically from `/v1/models`.
+
+## Requirements
+
+- OpenCode V2 (tested on `2.6.6`)
+- Running CLIProxyAPI server
+
+## Installation
+
+```bash
+opencode plugin add opencode-cliproxyapi-provider@latest
+```
+
+Then open OpenCode, run `/connect`, select **CLIProxyAPI** and paste your API key. Models will appear in `/models`.
+
+To configure the server URL or API key through config, edit `~/.config/opencode/opencode.jsonc`:
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    {
+      "package": "opencode-cliproxyapi-provider@latest",
+      "options": {
+        "baseURL": "http://127.0.0.1:8317",
+        "apiKey": "{env:CLIPROXY_API_KEY}"
+      }
+    }
+  ]
+}
+```
+
+Environment variables `CLIPROXY_BASE_URL` and `CLIPROXY_API_KEY` are also supported. If OpenCode's background service is already running, run `opencode service restart` after changing them.
+
+Existing `providers.cliproxyapi` settings (`settings.baseURL`, `settings.apiKey`) are used automatically. A static `providers.cliproxyapi.models` map overrides discovered models; keep only the entries you want to customize.
+
+## Options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `baseURL` | `http://localhost:8317/v1` | CLIProxyAPI URL, with or without `/v1`. |
+| `apiKey` | — | CLIProxyAPI API key. |
+| `providerID` | `cliproxyapi` | Provider ID used in `providerID/modelID`. |
+| `providerName` | `CLIProxyAPI` | Display name in `/models` and `/connect`. |
+| `protocol` | `chat` | Base protocol: `chat` (`/v1/chat/completions`) or `responses` (`/v1/responses`). |
+| `anthropicRouting` | `true` | Route models with Anthropic metadata through `/v1/messages`. |
+| `modelMetadataURL` | disabled | Optional models.dev `api.json` URL for extra metadata. |
+| `codexCatalog` | `true` | Use CLIProxyAPI's Codex catalog for limits and reasoning levels. |
+| `codexClientVersion` | `0.171.0` | `client_version` for the Codex catalog; `false` disables it. |
+| `discoveryTimeoutMs` | `10000` | Discovery request timeout. |
+| `refreshIntervalMs` | `300000` | Model list refresh interval (5 minutes). |
+| `retryIntervalMs` | `30000` | Retry interval after a failed refresh. |
+
+Model overrides can be placed under `providers.cliproxyapi.models`:
+
+```jsonc
+{
+  "providers": {
+    "cliproxyapi": {
+      "models": {
+        "gpt-6.2-astra": {
+          "name": "GPT-6.2 Astra",
+          "limit": { "context": 272000, "output": 128000 }
+        }
+      }
+    }
+  }
+}
+```
+
+## Tools
+
+- `cliproxyapi_refresh` — refresh models from CLIProxyAPI.
+- `cliproxyapi_status` — show provider status and last discovery error.
+
+## Troubleshooting
+
+- **No models:** check CLIProxyAPI answers on `/v1/models` and verify the URL/key with `opencode models`.
+- **HTTP 401/403:** re-check the key in `/connect` or `CLIPROXY_API_KEY`.
+- **Plugin not loaded:** make sure the entry is under `plugins` (not `plugin`) and OpenCode is V2.
+
+## License
+
+MIT.

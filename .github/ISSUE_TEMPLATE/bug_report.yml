@@ -1,0 +1,54 @@
+name: Bug report
+description: Report a problem with opencode-cliproxyapi-provider
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please redact API keys, tokens, and private URLs before submitting.
+  - type: input
+    id: opencode-version
+    attributes:
+      label: OpenCode version
+      description: Output of `opencode --version`
+      placeholder: "2.6.6"
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install the plugin?
+      options:
+        - opencode plugin add (GitHub)
+        - opencode plugin add (npm)
+        - Manual global config (plugins)
+        - Local directory
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the actual behavior and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Relevant OpenCode config
+      description: Remove API keys, tokens, and private URLs.
+      render: jsonc
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Logs / status
+      description: Output of `cliproxyapi_status` tool, `opencode models`, or server logs (without secrets).
+      render: text

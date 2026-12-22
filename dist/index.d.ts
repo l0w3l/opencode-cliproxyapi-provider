@@ -1,0 +1,12 @@
+import { Plugin } from "@opencode/plugin";
+export declare const CLIProxyAPIPlugin: Plugin.Plugin;
+export default CLIProxyAPIPlugin;
+export { CatalogRequestError, discoverCodexCatalog, discoverModels, normalizeBaseURL, parseCatalog, parseCodexCatalog, } from "./catalog.js";
+export type { CatalogModel, CodexModel } from "./catalog.js";
+export { parseRawModelCatalog, parseRawModel, findRawModel } from "./metadata.js";
+export type { RawModelCatalog, RawModelMetadata } from "./metadata.js";
+export { buildModels, displayName } from "./models.js";
+export type { BuildModelsInput } from "./models.js";
+export { readOptions } from "./options.js";
+export type { PluginOptions, PluginProtocol } from "./options.js";
+//# sourceMappingURL=index.d.ts.map

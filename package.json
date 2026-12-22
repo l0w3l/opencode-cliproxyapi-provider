@@ -1,0 +1,56 @@
+{
+  "name": "opencode-cliproxyapi-provider",
+  "version": "1.0.0",
+  "description": "Use every model exposed by CLIProxyAPI in OpenCode with dynamic model discovery.",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://github.com/l0w3l/opencode-cliproxyapi-provider#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/l0w3l/opencode-cliproxyapi-provider.git"
+  },
+  "bugs": {
+    "url": "https://github.com/l0w3l/opencode-cliproxyapi-provider/issues"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "keywords": [
+    "opencode",
+    "cliproxyapi",
+    "llm",
+    "plugin",
+    "provider",
+    "model-discovery"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm run test && npm run build",
+    "prepublishOnly": "npm run check"
+  },
+  "dependencies": {
+    "@opencode/plugin": "^2.6.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

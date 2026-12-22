@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Test/build artifacts not needed in the repository
+coverage/
+*.tgz
+*.log
+
+# Local environment
+.env
+.env.*
+.DS_Store
+
+# Note: dist/ is intentionally committed so `opencode plugin add github:...`
+# works without running build scripts (OpenCode installs with scripts disabled).

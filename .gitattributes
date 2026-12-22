@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+# Built output is committed for GitHub installs; keep it out of language stats.
+dist/** linguist-generated=true
