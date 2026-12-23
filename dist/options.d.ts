@@ -14,6 +14,7 @@ export type PluginOptions = {
     readonly protocol: PluginProtocol;
     readonly anthropicRouting: boolean;
     readonly modelMetadataURL?: string;
+    readonly modelCost: boolean;
     readonly codexCatalog: boolean;
     readonly codexClientVersion: string;
     readonly discoveryTimeoutMs: number;

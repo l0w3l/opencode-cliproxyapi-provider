@@ -1,6 +1,6 @@
 {
   "name": "opencode-cliproxyapi-provider",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Use every model exposed by CLIProxyAPI in OpenCode with dynamic model discovery.",
   "type": "module",
   "license": "MIT",

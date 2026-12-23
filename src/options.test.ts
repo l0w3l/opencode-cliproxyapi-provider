@@ -17,6 +17,7 @@ describe("readOptions", () => {
       providerName: DEFAULT_PROVIDER_NAME,
       protocol: "chat",
       anthropicRouting: true,
+      modelCost: false,
       codexCatalog: true,
       codexClientVersion: DEFAULT_CODEX_CLIENT_VERSION,
       discoveryTimeoutMs: DEFAULT_DISCOVERY_TIMEOUT_MS,
@@ -38,6 +39,7 @@ describe("readOptions", () => {
       protocol: "responses",
       anthropicRouting: false,
       modelMetadataURL: "https://metadata.test/api.json",
+      modelCost: true,
       codexCatalog: false,
       discoveryTimeoutMs: 2500.9,
       refreshIntervalMs: 1000,
@@ -51,6 +53,7 @@ describe("readOptions", () => {
       protocol: "responses",
       anthropicRouting: false,
       modelMetadataURL: "https://metadata.test/api.json",
+      modelCost: true,
       codexCatalog: false,
       discoveryTimeoutMs: 2500,
       refreshIntervalMs: 1000,
@@ -62,5 +65,6 @@ describe("readOptions", () => {
     expect(readOptions({ modelMetadataURL: false }).modelMetadataURL).toBeUndefined()
     expect(readOptions({ codexClientVersion: false }).codexCatalog).toBe(false)
     expect(readOptions({ protocol: "other" }).protocol).toBe("chat")
+    expect(readOptions({ modelCost: "yes" }).modelCost).toBe(false)
   })
 })

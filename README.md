@@ -54,6 +54,7 @@ Existing `providers.cliproxyapi` settings (`settings.baseURL`, `settings.apiKey`
 | `protocol` | `chat` | Base protocol: `chat` (`/v1/chat/completions`) or `responses` (`/v1/responses`). |
 | `anthropicRouting` | `true` | Route models with Anthropic metadata through `/v1/messages`. |
 | `modelMetadataURL` | disabled | Optional models.dev `api.json` URL for extra metadata. |
+| `modelCost` | `false` | Propagate model pricing from models.dev so OpenCode can estimate token costs. |
 | `codexCatalog` | `true` | Use CLIProxyAPI's Codex catalog for limits and reasoning levels. |
 | `codexClientVersion` | `0.171.0` | `client_version` for the Codex catalog; `false` disables it. |
 | `discoveryTimeoutMs` | `10000` | Discovery request timeout. |
@@ -79,7 +80,7 @@ Model overrides can be placed under `providers.cliproxyapi.models`:
 
 ## Model metadata
 
-Discovered models are enriched with display names, context/output limits, input modalities, reasoning levels, and a default reasoning variant from CLIProxyAPI's Codex catalog (`/v1/models?client_version=...`). Cost and model status come from OpenCode's models.dev catalog or `modelMetadataURL`. Models are ordered by CLIProxyAPI priority when available.
+Discovered models are enriched with display names, context/output limits, input modalities, reasoning levels, and a default reasoning variant from CLIProxyAPI's Codex catalog (`/v1/models?client_version=...`). Model status comes from OpenCode's models.dev catalog or `modelMetadataURL`; pricing is propagated only when `modelCost: true` is enabled. Models are ordered by CLIProxyAPI priority when available.
 
 Extended `/v1/models` fields are also recognized when provided by a fork or response interceptor: `display_name`, `family`, `type`, `context_length`/`max_context_length`, `max_completion_tokens`/`max_tokens`, `input_modalities`/`supportedInputModalities`, `supported_reasoning_levels`/`thinking`, `default_reasoning_level`, `multi_agent_reasoning_effort`, `reasoning`, `tool_call`, `temperature`, `created`/`created_at`, and `priority`.
 

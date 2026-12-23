@@ -54,6 +54,7 @@ opencode plugin add opencode-cliproxyapi-provider@latest
 | `protocol` | `chat` | Базовый протокол: `chat` (`/v1/chat/completions`) или `responses` (`/v1/responses`). |
 | `anthropicRouting` | `true` | Anthropic-модели отправлять через `/v1/messages`. |
 | `modelMetadataURL` | выключено | Необязательный URL `api.json` models.dev для дополнительных метаданных. |
+| `modelCost` | `false` | Прокидывать цены моделей из models.dev, чтобы OpenCode считал стоимость токенов. |
 | `codexCatalog` | `true` | Использовать Codex-каталог CLIProxyAPI для лимитов и reasoning-уровней. |
 | `codexClientVersion` | `0.171.0` | `client_version` для Codex-каталога; `false` отключает его. |
 | `discoveryTimeoutMs` | `10000` | Таймаут запросов обнаружения. |
@@ -79,7 +80,7 @@ opencode plugin add opencode-cliproxyapi-provider@latest
 
 ## Метаданные моделей
 
-Обнаруженные модели дополняются отображаемыми именами, лимитами контекста/ответа, input-модальностями, reasoning-уровнями и вариантом reasoning по умолчанию из Codex-каталога CLIProxyAPI (`/v1/models?client_version=...`). Стоимость и статус модели берутся из встроенного каталога models.dev или `modelMetadataURL`. При наличии приоритета из CLIProxyAPI модели упорядочиваются по нему.
+Обнаруженные модели дополняются отображаемыми именами, лимитами контекста/ответа, input-модальностями, reasoning-уровнями и вариантом reasoning по умолчанию из Codex-каталога CLIProxyAPI (`/v1/models?client_version=...`). Статус модели берётся из встроенного каталога models.dev или `modelMetadataURL`; цены прокидываются только при `modelCost: true`. При наличии приоритета из CLIProxyAPI модели упорядочиваются по нему.
 
 Расширенные поля `/v1/models` также поддерживаются, если их отдаёт форк или response-интерцептор: `display_name`, `family`, `type`, `context_length`/`max_context_length`, `max_completion_tokens`/`max_tokens`, `input_modalities`/`supportedInputModalities`, `supported_reasoning_levels`/`thinking`, `default_reasoning_level`, `multi_agent_reasoning_effort`, `reasoning`, `tool_call`, `temperature`, `created`/`created_at` и `priority`.
 

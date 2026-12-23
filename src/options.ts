@@ -16,6 +16,7 @@ export type PluginOptions = {
   readonly protocol: PluginProtocol
   readonly anthropicRouting: boolean
   readonly modelMetadataURL?: string
+  readonly modelCost: boolean
   readonly codexCatalog: boolean
   readonly codexClientVersion: string
   readonly discoveryTimeoutMs: number
@@ -42,6 +43,7 @@ export function readOptions(input: unknown): PluginOptions {
     protocol: raw.protocol === "responses" ? "responses" : "chat",
     anthropicRouting: raw.anthropicRouting !== false,
     ...(modelMetadataURL ? { modelMetadataURL } : {}),
+    modelCost: raw.modelCost === true,
     codexCatalog: !codexDisabled,
     codexClientVersion: stringOption(raw.codexClientVersion) ?? DEFAULT_CODEX_CLIENT_VERSION,
     discoveryTimeoutMs: numberOption(raw.discoveryTimeoutMs, DEFAULT_DISCOVERY_TIMEOUT_MS),

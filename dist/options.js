@@ -21,6 +21,7 @@ export function readOptions(input) {
         protocol: raw.protocol === "responses" ? "responses" : "chat",
         anthropicRouting: raw.anthropicRouting !== false,
         ...(modelMetadataURL ? { modelMetadataURL } : {}),
+        modelCost: raw.modelCost === true,
         codexCatalog: !codexDisabled,
         codexClientVersion: stringOption(raw.codexClientVersion) ?? DEFAULT_CODEX_CLIENT_VERSION,
         discoveryTimeoutMs: numberOption(raw.discoveryTimeoutMs, DEFAULT_DISCOVERY_TIMEOUT_MS),

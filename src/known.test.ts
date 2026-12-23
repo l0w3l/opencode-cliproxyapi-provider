@@ -531,7 +531,7 @@ describe("buildModels", () => {
     expect(models.map((model) => String(model.id))).toEqual(["b", "a"])
   })
 
-  test("propagates cost and status from models.dev metadata", () => {
+  test("propagates cost only when modelCost is enabled and always propagates status", () => {
     const knownCost = [
       { input: 1, output: 2, cache: { read: 0.5, write: 0.75 } },
     ] as unknown as Model.Info["cost"]
@@ -543,13 +543,17 @@ describe("buildModels", () => {
         }),
       ]),
     ])
-    const [fromKnown] = buildModels({
+    const knownInput = {
       providerID: "cliproxyapi",
-      protocol: "chat",
+      protocol: "chat" as const,
       anthropicRouting: true,
       catalog: [{ id: "known-model", ownedBy: "openai" }],
       knownCatalog: known,
-    })
+    }
+    const [fromKnownDisabled] = buildModels(knownInput)
+    expect(fromKnownDisabled).toMatchObject({ cost: [], status: "deprecated" })
+
+    const [fromKnown] = buildModels({ ...knownInput, modelCost: true })
     expect(fromKnown).toMatchObject({
       cost: [{ input: 1, output: 2, cache: { read: 0.5, write: 0.75 } }],
       status: "deprecated",
@@ -580,13 +584,17 @@ describe("buildModels", () => {
         },
       },
     })
-    const [fromRaw] = buildModels({
+    const rawInput = {
       providerID: "cliproxyapi",
-      protocol: "chat",
+      protocol: "chat" as const,
       anthropicRouting: true,
       catalog: [{ id: "costly-model", ownedBy: "openai" }],
       rawMetadata: raw,
-    })
+    }
+    const [fromRawDisabled] = buildModels(rawInput)
+    expect(fromRawDisabled).toMatchObject({ cost: [], status: "beta" })
+
+    const [fromRaw] = buildModels({ ...rawInput, modelCost: true })
     expect(fromRaw).toMatchObject({
       cost: [
         { input: 2, output: 12, cache: { read: 0.2, write: 0.5 } },

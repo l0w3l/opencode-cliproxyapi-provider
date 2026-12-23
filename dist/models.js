@@ -87,7 +87,7 @@ export function buildModels(input) {
             variants,
             ...(defaultVariant ? { experimental: { defaultVariant } } : {}),
             time: released > 0 ? { released } : { released: 0 },
-            cost: resolveCost({ raw, known }),
+            cost: input.modelCost ? resolveCost({ raw, known }) : [],
             status: resolveStatus({ raw, known }),
             enabled: true,
             limit,

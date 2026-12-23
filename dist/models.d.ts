@@ -18,6 +18,7 @@ export type BuildModelsInput = {
     readonly codexCatalog?: ReadonlyMap<string, CodexModel>;
     readonly rawMetadata?: RawModelCatalog;
     readonly knownCatalog?: KnownCatalog;
+    readonly modelCost?: boolean;
 };
 export declare function basePackage(protocol: PluginProtocol): string;
 export declare function buildModels(input: BuildModelsInput): Model.Info[];

@@ -27,6 +27,7 @@ export type BuildModelsInput = {
   readonly codexCatalog?: ReadonlyMap<string, CodexModel>
   readonly rawMetadata?: RawModelCatalog
   readonly knownCatalog?: KnownCatalog
+  readonly modelCost?: boolean
 }
 
 type ReasoningEvidence = {
@@ -133,7 +134,7 @@ export function buildModels(input: BuildModelsInput): Model.Info[] {
       variants,
       ...(defaultVariant ? { experimental: { defaultVariant } } : {}),
       time: released > 0 ? { released } : { released: 0 },
-      cost: resolveCost({ raw, known }),
+      cost: input.modelCost ? resolveCost({ raw, known }) : [],
       status: resolveStatus({ raw, known }),
       enabled: true,
       limit,

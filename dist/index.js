@@ -102,6 +102,7 @@ export const CLIProxyAPIPlugin = Plugin.define({
                 codexCatalog: state.codex,
                 rawMetadata: state.rawMetadata,
                 knownCatalog,
+                modelCost: options.modelCost,
             });
             const providerID = state.providerID;
             const ownBaseURL = state.ownBaseURL;
@@ -464,6 +465,7 @@ export const CLIProxyAPIPlugin = Plugin.define({
                 `Protocol: ${state.protocol}${state.anthropicRouting ? " (Anthropic models via /v1/messages)" : ""}`,
                 `API key: ${keyState}`,
                 `Metadata: OpenCode models.dev catalog${options.modelMetadataURL ? ` + ${options.modelMetadataURL}` : ""}`,
+                `Model cost: ${options.modelCost ? "enabled" : "disabled"}`,
                 `Codex catalog: ${options.codexCatalog ? `enabled (client_version=${options.codexClientVersion})` : "disabled"}`,
                 `Discovered models: ${state.catalog.length}`,
                 `Last successful refresh: ${state.lastSuccessAt ? new Date(state.lastSuccessAt).toISOString() : "never"}`,
