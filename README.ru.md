@@ -77,6 +77,12 @@ opencode plugin add opencode-cliproxyapi-provider@latest
 }
 ```
 
+## Метаданные моделей
+
+Обнаруженные модели дополняются отображаемыми именами, лимитами контекста/ответа, input-модальностями, reasoning-уровнями и вариантом reasoning по умолчанию из Codex-каталога CLIProxyAPI (`/v1/models?client_version=...`). Стоимость и статус модели берутся из встроенного каталога models.dev или `modelMetadataURL`. При наличии приоритета из CLIProxyAPI модели упорядочиваются по нему.
+
+Расширенные поля `/v1/models` также поддерживаются, если их отдаёт форк или response-интерцептор: `display_name`, `family`, `type`, `context_length`/`max_context_length`, `max_completion_tokens`/`max_tokens`, `input_modalities`/`supportedInputModalities`, `supported_reasoning_levels`/`thinking`, `default_reasoning_level`, `multi_agent_reasoning_effort`, `reasoning`, `tool_call`, `temperature`, `created`/`created_at` и `priority`.
+
 ## Инструменты
 
 - `cliproxyapi_refresh` — обновить список моделей из CLIProxyAPI.

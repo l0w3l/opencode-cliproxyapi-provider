@@ -14,7 +14,7 @@ export function buildModels(input) {
     const providerID = Provider.ID.make(input.providerID);
     const providerPackage = basePackage(input.protocol);
     const codex = createCodexLookup(input.codexCatalog);
-    const models = [];
+    const built = [];
     for (const item of input.catalog) {
         const modelID = Model.ID.make(item.id);
         const knownLookup = input.knownCatalog?.lookup(item.ownedBy, item.id);
@@ -28,12 +28,13 @@ export function buildModels(input) {
         const metadataPackage = known?.package ?? knownLookup?.providerPackage;
         const hasMetadata = Boolean(known || raw || codexEntry);
         const inferredType = inferType(item.id);
-        const knownType = normalizeType(known?.type) ?? normalizeType(raw?.type);
+        const knownType = normalizeType(item.type) ?? normalizeType(known?.type) ?? normalizeType(raw?.type);
         const type = inferredType !== "chat" ? inferredType : (knownType ?? "chat");
         const anthropic = input.anthropicRouting && (isAnthropicNpm(metadataPackage) || isAnthropicNpm(rawNpm));
         const modelPackage = packageForType(type, anthropic, providerPackage);
         const packageOverride = modelPackage !== providerPackage ? modelPackage : undefined;
         const inputModalities = resolveInputModalities({
+            catalogModel: item,
             codex: codexEntry,
             raw,
             known,
@@ -49,8 +50,8 @@ export function buildModels(input) {
             variants = [];
         }
         else {
-            const tools = raw?.toolCall ?? known?.capabilities.tools ?? true;
-            const temperature = raw?.temperature ?? known?.capabilities.temperature;
+            const tools = item.toolCall ?? raw?.toolCall ?? known?.capabilities.tools ?? true;
+            const temperature = item.temperature ?? raw?.temperature ?? known?.capabilities.temperature;
             capabilities = {
                 tools,
                 input: inputModalities,
@@ -64,13 +65,15 @@ export function buildModels(input) {
                 known,
                 raw,
                 codex: codexEntry,
+                catalogModel: item,
                 hasMetadata,
             });
         }
-        const name = codexEntry?.name ?? raw?.name ?? known?.name ?? displayName(item.id);
-        const family = raw?.family ?? known?.family;
-        const released = raw?.released ?? known?.time.released ?? 0;
-        const limit = resolveLimits({ codex: codexEntry, raw, known });
+        const name = item.name ?? codexEntry?.name ?? raw?.name ?? known?.name ?? displayName(item.id);
+        const family = item.family ?? raw?.family ?? known?.family;
+        const released = item.released ?? raw?.released ?? known?.time.released ?? 0;
+        const limit = resolveLimits({ catalogModel: item, codex: codexEntry, raw, known });
+        const defaultVariant = resolveDefaultVariant(item.defaultReasoningLevel ?? codexEntry?.defaultReasoningLevel, variants);
         const model = {
             ...Model.Info.default(providerID, modelID),
             id: modelID,
@@ -82,15 +85,21 @@ export function buildModels(input) {
             ...(packageOverride ? { package: packageOverride } : {}),
             capabilities,
             variants,
+            ...(defaultVariant ? { experimental: { defaultVariant } } : {}),
             time: released > 0 ? { released } : { released: 0 },
-            cost: [],
-            status: "active",
+            cost: resolveCost({ raw, known }),
+            status: resolveStatus({ raw, known }),
             enabled: true,
             limit,
         };
-        models.push(model);
+        built.push({
+            model,
+            index: built.length,
+            priority: finiteNumber(item.priority) ?? finiteNumber(codexEntry?.priority) ?? 100,
+        });
     }
-    return models;
+    built.sort((a, b) => a.priority - b.priority || a.index - b.index);
+    return built.map((entry) => entry.model);
 }
 function nonChatCapabilities(type, inputModalities) {
     if (type === "image" || type === "video") {
@@ -133,15 +142,19 @@ function packageForType(type, anthropic, fallback) {
     return fallback;
 }
 function resolveLimits(input) {
-    const context = positiveInt(input.codex?.context) ??
+    const context = positiveInt(input.catalogModel?.limit?.context) ??
+        positiveInt(input.codex?.context) ??
         positiveInt(input.raw?.limit?.context) ??
         positiveInt(input.known?.limit.context) ??
         200_000;
-    const output = positiveInt(input.codex?.output) ??
+    const output = positiveInt(input.catalogModel?.limit?.output) ??
+        positiveInt(input.codex?.output) ??
         positiveInt(input.raw?.limit?.output) ??
         positiveInt(input.known?.limit.output) ??
         32_000;
-    const rawInputLimit = positiveInt(input.raw?.limit?.input) ?? positiveInt(input.known?.limit.input);
+    const rawInputLimit = positiveInt(input.catalogModel?.limit?.input) ??
+        positiveInt(input.raw?.limit?.input) ??
+        positiveInt(input.known?.limit.input);
     // An input cap at or above the context window adds nothing and could contradict a configured context override.
     const inputLimit = rawInputLimit !== undefined && rawInputLimit < context ? rawInputLimit : undefined;
     return {
@@ -152,24 +165,44 @@ function resolveLimits(input) {
 }
 function resolveInputModalities(input) {
     const sources = [
+        input.catalogModel?.inputModalities,
         input.codex?.inputModalities,
         input.raw?.inputModalities,
         input.known?.capabilities.input,
     ];
-    let hasImage;
     for (const source of sources) {
-        if (source && source.length > 0) {
-            hasImage = source.some((item) => item.toLowerCase().startsWith("image"));
-            break;
-        }
+        const normalized = normalizeInputModalities(source);
+        if (normalized)
+            return normalized;
     }
-    if (hasImage === undefined && input.raw?.attachment !== undefined) {
+    let hasImage;
+    if (input.raw?.attachment !== undefined) {
         hasImage = input.raw.attachment;
     }
     if (hasImage === undefined && !input.hasMetadata) {
         hasImage = /^(?:claude|gemini|gpt)/i.test(input.modelID);
     }
     return hasImage ? ["text", "image"] : ["text"];
+}
+function normalizeInputModalities(values) {
+    if (!values)
+        return undefined;
+    const extras = [];
+    let hasText = false;
+    for (const value of values) {
+        const normalized = value.trim().toLowerCase();
+        if (normalized === "")
+            continue;
+        if (normalized === "text") {
+            hasText = true;
+            continue;
+        }
+        if (!extras.includes(normalized))
+            extras.push(normalized);
+    }
+    if (!hasText && extras.length === 0)
+        return undefined;
+    return ["text", ...extras];
 }
 function buildVariants(input) {
     const known = input.known;
@@ -207,22 +240,12 @@ function buildVariants(input) {
     return [];
 }
 function collectReasoning(input) {
-    const codex = input.codex;
-    if (codex && (codex.thinkingSupported !== undefined || codex.reasoningLevels !== undefined)) {
-        if (codex.thinkingSupported === false) {
-            return { supported: false, efforts: [], fromMetadata: true };
-        }
-        const efforts = codex.reasoningLevels ? normalizeEfforts(codex.reasoningLevels) : undefined;
-        return {
-            supported: codex.thinkingSupported ?? (efforts && efforts.length > 0 ? true : undefined),
-            ...(efforts !== undefined ? { efforts } : {}),
-            toggle: false,
-            ...(codex.multiAgentReasoningEffort
-                ? { multiAgentEffort: codex.multiAgentReasoningEffort }
-                : {}),
-            fromMetadata: true,
-        };
-    }
+    const catalogReasoning = effortModelReasoning(input.catalogModel);
+    if (catalogReasoning)
+        return catalogReasoning;
+    const codexReasoning = effortModelReasoning(input.codex);
+    if (codexReasoning)
+        return codexReasoning;
     const raw = input.raw;
     if (raw && (raw.reasoning !== undefined || raw.reasoningOptions !== undefined)) {
         if (raw.reasoning === false && !(raw.reasoningOptions && raw.reasoningOptions.length > 0)) {
@@ -275,6 +298,60 @@ function collectReasoning(input) {
         return { supported: true, efforts, toggle, fromMetadata: true };
     }
     return undefined;
+}
+function effortModelReasoning(entry) {
+    if (!entry)
+        return undefined;
+    if (entry.thinkingSupported === undefined && entry.reasoningLevels === undefined)
+        return undefined;
+    if (entry.thinkingSupported === false) {
+        return { supported: false, efforts: [], fromMetadata: true };
+    }
+    const efforts = entry.reasoningLevels ? normalizeEfforts(entry.reasoningLevels) : undefined;
+    return {
+        supported: entry.thinkingSupported ?? (efforts && efforts.length > 0 ? true : undefined),
+        ...(efforts !== undefined ? { efforts } : {}),
+        toggle: false,
+        ...(entry.multiAgentReasoningEffort
+            ? { multiAgentEffort: entry.multiAgentReasoningEffort }
+            : {}),
+        fromMetadata: true,
+    };
+}
+function resolveDefaultVariant(level, variants) {
+    const normalized = level?.trim().toLowerCase();
+    if (!normalized)
+        return undefined;
+    return variants.find((variant) => String(variant.id).toLowerCase() === normalized)?.id;
+}
+function resolveCost(input) {
+    if (input.raw?.cost && input.raw.cost.length > 0) {
+        return input.raw.cost.map(rawCostEntry);
+    }
+    return input.known ? cloneCost(input.known.cost) : [];
+}
+function rawCostEntry(entry) {
+    return {
+        ...(entry.tier ? { tier: { type: "context", size: entry.tier.size } } : {}),
+        input: entry.input,
+        output: entry.output,
+        cache: { read: entry.cacheRead ?? 0, write: entry.cacheWrite ?? 0 },
+    };
+}
+function cloneCost(cost) {
+    return cost.map((entry) => ({
+        ...entry,
+        ...(entry.tier ? { tier: { ...entry.tier } } : {}),
+        cache: { ...entry.cache },
+    }));
+}
+function resolveStatus(input) {
+    return input.raw?.status ?? normalizeStatus(input.known?.status) ?? "active";
+}
+function normalizeStatus(value) {
+    return value === "alpha" || value === "beta" || value === "deprecated" || value === "active"
+        ? value
+        : undefined;
 }
 function anthropicVariants(efforts, toggle) {
     const variants = [];
@@ -499,5 +576,8 @@ export function displayName(modelID) {
 }
 function positiveInt(value) {
     return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : undefined;
+}
+function finiteNumber(value) {
+    return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 //# sourceMappingURL=models.js.map

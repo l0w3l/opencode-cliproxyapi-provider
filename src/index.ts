@@ -600,9 +600,14 @@ export {
   parseCatalog,
   parseCodexCatalog,
 } from "./catalog.js"
-export type { CatalogModel, CodexModel } from "./catalog.js"
+export type { CatalogLimit, CatalogModel, CodexModel } from "./catalog.js"
 export { parseRawModelCatalog, parseRawModel, findRawModel } from "./metadata.js"
-export type { RawModelCatalog, RawModelMetadata } from "./metadata.js"
+export type {
+  RawModelCatalog,
+  RawModelCost,
+  RawModelMetadata,
+  RawModelStatus,
+} from "./metadata.js"
 export { buildModels, displayName } from "./models.js"
 export type { BuildModelsInput } from "./models.js"
 export { readOptions } from "./options.js"

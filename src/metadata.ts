@@ -5,6 +5,16 @@ export type RawReasoningOption =
   | { readonly type: "toggle" }
   | { readonly type: "budget_tokens"; readonly min?: number; readonly max?: number }
 
+export type RawModelStatus = "alpha" | "beta" | "deprecated" | "active"
+
+export type RawModelCost = {
+  readonly tier?: { readonly type: "context"; readonly size: number }
+  readonly input: number
+  readonly output: number
+  readonly cacheRead?: number
+  readonly cacheWrite?: number
+}
+
 export type RawModelMetadata = {
   readonly id?: string
   readonly name?: string
@@ -23,6 +33,8 @@ export type RawModelMetadata = {
   }
   readonly released?: number
   readonly type?: string
+  readonly cost?: readonly RawModelCost[]
+  readonly status?: RawModelStatus
 }
 
 export type RawProviderMetadata = {
@@ -372,6 +384,9 @@ export function parseRawModel(input: unknown, fallbackID: string): RawModelMetad
     if (Number.isFinite(parsed) && parsed > 0) released = parsed
   }
 
+  const cost = parseCost(input.cost)
+  const status = parseStatus(input.status)
+
   return {
     id,
     ...(name ? { name } : {}),
@@ -386,7 +401,59 @@ export function parseRawModel(input: unknown, fallbackID: string): RawModelMetad
     ...(Object.keys(limit).length > 0 ? { limit } : {}),
     ...(released !== undefined ? { released } : {}),
     ...(type ? { type } : {}),
+    ...(cost ? { cost } : {}),
+    ...(status ? { status } : {}),
   }
+}
+
+function parseCost(input: unknown): RawModelCost[] | undefined {
+  if (!isRecord(input)) return undefined
+  const entries: RawModelCost[] = []
+  const base = parseCostEntry(input)
+  if (base) entries.push(base)
+
+  let tiers: RawModelCost[] = []
+  if (Array.isArray(input.tiers)) {
+    for (const rawTier of input.tiers) {
+      if (!isRecord(rawTier)) continue
+      const tier = isRecord(rawTier.tier) ? rawTier.tier : undefined
+      const type = stringValue(tier?.type)?.toLowerCase()
+      const size = positiveInt(tier?.size)
+      if (type !== "context" || size === undefined) continue
+      const entry = parseCostEntry(rawTier)
+      if (!entry) continue
+      tiers.push({ ...entry, tier: { type: "context", size } })
+    }
+  }
+  if (tiers.length === 0 && isRecord(input.context_over_200k)) {
+    const entry = parseCostEntry(input.context_over_200k)
+    if (entry) tiers = [{ ...entry, tier: { type: "context", size: 200_000 } }]
+  }
+  entries.push(...tiers)
+  return entries.length > 0 ? entries : undefined
+}
+
+function parseCostEntry(input: unknown): RawModelCost | undefined {
+  if (!isRecord(input)) return undefined
+  const entryInput = nonNegativeNumber(input.input)
+  const output = nonNegativeNumber(input.output)
+  if (entryInput === undefined || output === undefined) return undefined
+  const cacheRead = nonNegativeNumber(input.cache_read)
+  const cacheWrite = nonNegativeNumber(input.cache_write)
+  return {
+    input: entryInput,
+    output,
+    ...(cacheRead !== undefined ? { cacheRead } : {}),
+    ...(cacheWrite !== undefined ? { cacheWrite } : {}),
+  }
+}
+
+function parseStatus(input: unknown): RawModelStatus | undefined {
+  const value = stringValue(input)?.toLowerCase()
+  if (value === "alpha" || value === "beta" || value === "deprecated" || value === "active") {
+    return value
+  }
+  return undefined
 }
 
 function parseReasoningOptions(input: unknown): RawReasoningOption[] | undefined {
@@ -434,6 +501,10 @@ function booleanValue(value: unknown): boolean | undefined {
 
 function positiveInt(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : undefined
+}
+
+function nonNegativeNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined
 }
 
 function nonNegativeInt(value: unknown): number | undefined {

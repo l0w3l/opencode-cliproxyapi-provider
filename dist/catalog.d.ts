@@ -1,6 +1,24 @@
+export type CatalogLimit = {
+    readonly context?: number;
+    readonly input?: number;
+    readonly output?: number;
+};
 export type CatalogModel = {
     readonly id: string;
     readonly ownedBy?: string;
+    readonly name?: string;
+    readonly family?: string;
+    readonly type?: string;
+    readonly limit?: CatalogLimit;
+    readonly inputModalities?: readonly string[];
+    readonly thinkingSupported?: boolean;
+    readonly reasoningLevels?: readonly string[];
+    readonly defaultReasoningLevel?: string;
+    readonly multiAgentReasoningEffort?: string;
+    readonly toolCall?: boolean;
+    readonly temperature?: boolean;
+    readonly released?: number;
+    readonly priority?: number;
 };
 export type CodexModel = {
     readonly id: string;
@@ -12,6 +30,7 @@ export type CodexModel = {
     readonly reasoningLevels?: readonly string[];
     readonly defaultReasoningLevel?: string;
     readonly multiAgentReasoningEffort?: string;
+    readonly priority?: number;
 };
 export declare class CatalogRequestError extends Error {
     readonly status?: number;

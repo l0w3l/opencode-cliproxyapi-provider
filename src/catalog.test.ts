@@ -49,6 +49,81 @@ describe("parseCatalog", () => {
     expect(() => parseCatalog({ data: {} })).toThrow("missing the data array")
     expect(() => parseCatalog({ data: [] })).toThrow("no usable models")
   })
+
+  test("parses extended metadata fields from forks and response interceptors", () => {
+    const released = Date.parse("2026-02-17T00:00:00Z")
+    expect(
+      parseCatalog({
+        data: [
+          {
+            id: "claude-opus-5-5",
+            owned_by: "anthropic",
+            display_name: "Claude Opus 5.5",
+            family: "claude-opus",
+            type: "chat",
+            context_length: 1_000_000,
+            max_context_length: 1_050_000,
+            max_completion_tokens: 128_000,
+            inputTokenLimit: 900_000,
+            supportedInputModalities: ["TEXT", "IMAGE", "pdf", "image"],
+            supported_reasoning_levels: ["low", "high", "default", "unsupported"],
+            default_reasoning_level: "high",
+            multi_agent_reasoning_effort: "max",
+            tool_call: true,
+            temperature: false,
+            created: 1_790_035_200,
+            priority: 7,
+          },
+          {
+            id: "thinking-model",
+            thinking: { levels: ["low", "medium", { effort: "high" }] },
+          },
+          {
+            id: "non-reasoning-model",
+            reasoning: false,
+          },
+          {
+            id: "nested-limit",
+            limit: { context: 1_000, input: 800, output: 100 },
+            modalities: { input: ["text", "audio"] },
+            created_at: "2026-02-17T00:00:00Z",
+          },
+        ],
+      }),
+    ).toEqual([
+      {
+        id: "claude-opus-5-5",
+        ownedBy: "anthropic",
+        name: "Claude Opus 5.5",
+        family: "claude-opus",
+        type: "chat",
+        limit: { context: 1_050_000, input: 900_000, output: 128_000 },
+        inputModalities: ["text", "image", "pdf"],
+        reasoningLevels: ["low", "high"],
+        defaultReasoningLevel: "high",
+        multiAgentReasoningEffort: "max",
+        toolCall: true,
+        temperature: false,
+        released: 1_790_035_200_000,
+        priority: 7,
+      },
+      {
+        id: "thinking-model",
+        thinkingSupported: true,
+        reasoningLevels: ["low", "medium", "high"],
+      },
+      {
+        id: "non-reasoning-model",
+        thinkingSupported: false,
+      },
+      {
+        id: "nested-limit",
+        limit: { context: 1_000, input: 800, output: 100 },
+        inputModalities: ["text", "audio"],
+        released,
+      },
+    ])
+  })
 })
 
 describe("discoverModels", () => {
@@ -143,6 +218,7 @@ describe("parseCodexCatalog", () => {
           ],
           default_reasoning_level: "medium",
           multi_agent_reasoning_effort: "xhigh",
+          priority: 4,
         },
         { slug: "gpt-6.2-astra", display_name: "Duplicate" },
         { id: "fallback-id", max_context_window: 100000, max_output_tokens: 8000 },
@@ -161,6 +237,7 @@ describe("parseCodexCatalog", () => {
       reasoningLevels: ["low", "medium", "high"],
       defaultReasoningLevel: "medium",
       multiAgentReasoningEffort: "xhigh",
+      priority: 4,
     })
     expect(models.get("fallback-id")).toEqual({
       id: "fallback-id",

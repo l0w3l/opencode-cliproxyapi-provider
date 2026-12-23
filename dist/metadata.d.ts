@@ -8,6 +8,17 @@ export type RawReasoningOption = {
     readonly min?: number;
     readonly max?: number;
 };
+export type RawModelStatus = "alpha" | "beta" | "deprecated" | "active";
+export type RawModelCost = {
+    readonly tier?: {
+        readonly type: "context";
+        readonly size: number;
+    };
+    readonly input: number;
+    readonly output: number;
+    readonly cacheRead?: number;
+    readonly cacheWrite?: number;
+};
 export type RawModelMetadata = {
     readonly id?: string;
     readonly name?: string;
@@ -26,6 +37,8 @@ export type RawModelMetadata = {
     };
     readonly released?: number;
     readonly type?: string;
+    readonly cost?: readonly RawModelCost[];
+    readonly status?: RawModelStatus;
 };
 export type RawProviderMetadata = {
     readonly id: string;

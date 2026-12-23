@@ -5,6 +5,16 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-23
+
+### Added
+
+- Extended `/v1/models` metadata parsing for forks and response interceptors: display names, families, types, limits, input modalities, reasoning/thinking levels, tool and temperature flags, release timestamps, and priority.
+- Default reasoning variant (`experimental.defaultVariant`) from `default_reasoning_level` when it matches an available variant.
+- Full input modality preservation, including `pdf`, `audio`, and `video`.
+- Cost and model status propagation from models.dev metadata, including context-based pricing tiers and cache pricing.
+- Model ordering by Codex catalog and `/v1/models` priority.
+
 ## [1.1.0] - 2026-12-22
 
 ### Added

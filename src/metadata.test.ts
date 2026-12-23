@@ -76,6 +76,71 @@ describe("parseRawModel", () => {
       type: "chat",
     })
   })
+
+  test("parses cost and status from models.dev", () => {
+    expect(
+      parseRawModel(
+        {
+          id: "tiered-model",
+          status: "deprecated",
+          cost: {
+            input: 2,
+            output: 12,
+            cache_read: 0.2,
+            cache_write: 0.5,
+            tiers: [
+              {
+                input: 4,
+                output: 18,
+                cache_read: 0.4,
+                cache_write: 0.5,
+                tier: { type: "context", size: 200_000 },
+              },
+              {
+                input: 1,
+                output: 2,
+                tier: { type: "other", size: 1 },
+              },
+            ],
+          },
+        },
+        "tiered-model",
+      ),
+    ).toEqual({
+      id: "tiered-model",
+      cost: [
+        { input: 2, output: 12, cacheRead: 0.2, cacheWrite: 0.5 },
+        {
+          input: 4,
+          output: 18,
+          cacheRead: 0.4,
+          cacheWrite: 0.5,
+          tier: { type: "context", size: 200_000 },
+        },
+      ],
+      status: "deprecated",
+    })
+
+    expect(
+      parseRawModel(
+        {
+          cost: {
+            input: 0,
+            output: 0,
+            context_over_200k: { input: 1, output: 2 },
+          },
+          status: "experimental",
+        },
+        "free-model",
+      ),
+    ).toEqual({
+      id: "free-model",
+      cost: [
+        { input: 0, output: 0 },
+        { input: 1, output: 2, tier: { type: "context", size: 200_000 } },
+      ],
+    })
+  })
 })
 
 describe("raw model lookup", () => {

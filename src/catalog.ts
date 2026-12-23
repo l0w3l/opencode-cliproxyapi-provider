@@ -1,6 +1,25 @@
+export type CatalogLimit = {
+  readonly context?: number
+  readonly input?: number
+  readonly output?: number
+}
+
 export type CatalogModel = {
   readonly id: string
   readonly ownedBy?: string
+  readonly name?: string
+  readonly family?: string
+  readonly type?: string
+  readonly limit?: CatalogLimit
+  readonly inputModalities?: readonly string[]
+  readonly thinkingSupported?: boolean
+  readonly reasoningLevels?: readonly string[]
+  readonly defaultReasoningLevel?: string
+  readonly multiAgentReasoningEffort?: string
+  readonly toolCall?: boolean
+  readonly temperature?: boolean
+  readonly released?: number
+  readonly priority?: number
 }
 
 export type CodexModel = {
@@ -13,6 +32,7 @@ export type CodexModel = {
   readonly reasoningLevels?: readonly string[]
   readonly defaultReasoningLevel?: string
   readonly multiAgentReasoningEffort?: string
+  readonly priority?: number
 }
 
 export class CatalogRequestError extends Error {
@@ -53,18 +73,139 @@ export function parseCatalog(input: unknown): CatalogModel[] {
     if (typeof item.id !== "string") continue
     const id = item.id.trim()
     if (id === "" || unique.has(id)) continue
-    unique.set(id, {
-      id,
-      ...(typeof item.owned_by === "string" && item.owned_by.trim() !== ""
-        ? { ownedBy: item.owned_by.trim() }
-        : {}),
-    })
+    unique.set(id, parseCatalogModel(item, id))
   }
 
   if (unique.size === 0) {
     throw new CatalogRequestError("CLIProxyAPI returned no usable models")
   }
   return [...unique.values()]
+}
+
+function parseCatalogModel(item: Record<string, unknown>, id: string): CatalogModel {
+  const ownedBy = stringValue(item.owned_by)
+  const name = stringValue(item.display_name) ?? stringValue(item.name)
+  const family = stringValue(item.family)
+  const type = stringValue(item.type)
+  const limit = parseCatalogLimit(item)
+  const inputModalities = parseInputModalities(item)
+  const thinking = item.thinking
+  const thinkingRecord = isRecord(thinking) ? thinking : undefined
+  const thinkingSupported =
+    booleanValue(item.thinking_supported) ??
+    booleanValue(item.reasoning) ??
+    booleanValue(thinking) ??
+    (thinkingRecord ? true : undefined)
+  const reasoningLevels =
+    parseReasoningLevels(item.supported_reasoning_levels) ??
+    (thinkingRecord ? parseReasoningLevels(thinkingRecord.levels) : undefined) ??
+    parseReasoningLevels(item.reasoning_levels)
+  const defaultReasoningLevel = stringValue(item.default_reasoning_level)
+  const multiAgentReasoningEffort = stringValue(item.multi_agent_reasoning_effort)
+  const toolCall = booleanValue(item.tool_call) ?? booleanValue(item.toolCall)
+  const temperature = booleanValue(item.temperature)
+  const released = parseReleased(item)
+  const priority = finiteNumber(item.priority)
+
+  return {
+    id,
+    ...(ownedBy ? { ownedBy } : {}),
+    ...(name ? { name } : {}),
+    ...(family ? { family } : {}),
+    ...(type ? { type } : {}),
+    ...(limit ? { limit } : {}),
+    ...(inputModalities ? { inputModalities } : {}),
+    ...(thinkingSupported !== undefined ? { thinkingSupported } : {}),
+    ...(reasoningLevels !== undefined ? { reasoningLevels } : {}),
+    ...(defaultReasoningLevel ? { defaultReasoningLevel } : {}),
+    ...(multiAgentReasoningEffort ? { multiAgentReasoningEffort } : {}),
+    ...(toolCall !== undefined ? { toolCall } : {}),
+    ...(temperature !== undefined ? { temperature } : {}),
+    ...(released !== undefined ? { released } : {}),
+    ...(priority !== undefined ? { priority } : {}),
+  }
+}
+
+function parseCatalogLimit(item: Record<string, unknown>): CatalogLimit | undefined {
+  const nested = isRecord(item.limit) ? item.limit : undefined
+  const context =
+    positiveInt(item.max_context_length) ??
+    positiveInt(item.context_length) ??
+    positiveInt(item.max_context_window) ??
+    positiveInt(item.context_window) ??
+    positiveInt(nested?.context)
+  const input =
+    positiveInt(item.inputTokenLimit) ??
+    positiveInt(item.input_token_limit) ??
+    positiveInt(nested?.input)
+  const output =
+    positiveInt(item.max_completion_tokens) ??
+    positiveInt(item.max_output_tokens) ??
+    positiveInt(item.max_tokens) ??
+    positiveInt(item.outputTokenLimit) ??
+    positiveInt(item.output_token_limit) ??
+    positiveInt(nested?.output)
+  if (context === undefined && input === undefined && output === undefined) return undefined
+  return {
+    ...(context !== undefined ? { context } : {}),
+    ...(input !== undefined ? { input } : {}),
+    ...(output !== undefined ? { output } : {}),
+  }
+}
+
+function parseInputModalities(item: Record<string, unknown>): string[] | undefined {
+  const modalities = isRecord(item.modalities) ? item.modalities : undefined
+  return (
+    parseModalityList(item.input_modalities) ??
+    parseModalityList(item.inputModalities) ??
+    parseModalityList(item.supportedInputModalities) ??
+    parseModalityList(item.supported_input_modalities) ??
+    parseModalityList(modalities?.input)
+  )
+}
+
+function parseModalityList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const result: string[] = []
+  for (const item of value) {
+    if (typeof item !== "string") continue
+    const normalized = item.trim().toLowerCase()
+    if (normalized === "" || result.includes(normalized)) continue
+    result.push(normalized)
+  }
+  return result.length > 0 ? result : undefined
+}
+
+function parseReasoningLevels(input: unknown): string[] | undefined {
+  if (!Array.isArray(input)) return undefined
+  const result: string[] = []
+  for (const raw of input) {
+    const effort =
+      typeof raw === "string"
+        ? raw.trim()
+        : isRecord(raw)
+          ? (stringValue(raw.effort) ?? stringValue(raw.level))
+          : undefined
+    if (!effort) continue
+    const lower = effort.toLowerCase()
+    if (lower === "default" || lower === "unsupported") continue
+    if (result.some((item) => item.toLowerCase() === lower)) continue
+    result.push(effort)
+  }
+  return result
+}
+
+function parseReleased(item: Record<string, unknown>): number | undefined {
+  const created = finiteNumber(item.created)
+  if (created !== undefined && created > 0) {
+    return Math.floor(created < 1e12 ? created * 1000 : created)
+  }
+  const createdAt = stringValue(item.created_at)
+  if (createdAt) {
+    const parsed = Date.parse(createdAt)
+    if (Number.isFinite(parsed) && parsed > 0) return parsed
+  }
+  return undefined
 }
 
 export async function discoverModels(input: {
@@ -120,43 +261,26 @@ export function parseCodexCatalog(input: unknown): Map<string, CodexModel> {
           : undefined
     if (!id || models.has(id)) continue
 
-    const levels = Array.isArray(raw.supported_reasoning_levels)
-      ? raw.supported_reasoning_levels.flatMap((level) => {
-          if (typeof level === "string") {
-            const effort = level.trim()
-            return effort === "" || effort.toLowerCase() === "unsupported" ? [] : [effort]
-          }
-          if (!isRecord(level)) return []
-          const effort = typeof level.effort === "string" ? level.effort.trim() : ""
-          return effort === "" || effort.toLowerCase() === "unsupported" ? [] : [effort]
-        })
-      : undefined
-
-    const inputModalities = Array.isArray(raw.input_modalities)
-      ? raw.input_modalities
-          .filter((item): item is string => typeof item === "string")
-          .map((item) => item.trim())
-          .filter(Boolean)
-      : undefined
-
+    const levels = parseReasoningLevels(raw.supported_reasoning_levels)
+    const inputModalities = parseModalityList(raw.input_modalities)
     const displayName = stringValue(raw.display_name)
     const context = positiveInt(raw.context_window) ?? positiveInt(raw.max_context_window)
     const output = positiveInt(raw.max_tokens) ?? positiveInt(raw.max_output_tokens)
+    const defaultReasoningLevel = stringValue(raw.default_reasoning_level)
+    const multiAgentReasoningEffort = stringValue(raw.multi_agent_reasoning_effort)
+    const priority = finiteNumber(raw.priority)
 
     models.set(id, {
       id,
       ...(displayName ? { name: displayName } : {}),
       ...(context !== undefined ? { context } : {}),
       ...(output !== undefined ? { output } : {}),
-      ...(inputModalities && inputModalities.length > 0 ? { inputModalities } : {}),
+      ...(inputModalities ? { inputModalities } : {}),
       ...(typeof raw.thinking_supported === "boolean" ? { thinkingSupported: raw.thinking_supported } : {}),
-      ...(levels ? { reasoningLevels: uniqueStrings(levels) } : {}),
-      ...(stringValue(raw.default_reasoning_level)
-        ? { defaultReasoningLevel: stringValue(raw.default_reasoning_level) }
-        : {}),
-      ...(stringValue(raw.multi_agent_reasoning_effort)
-        ? { multiAgentReasoningEffort: stringValue(raw.multi_agent_reasoning_effort) }
-        : {}),
+      ...(levels !== undefined ? { reasoningLevels: levels } : {}),
+      ...(defaultReasoningLevel ? { defaultReasoningLevel } : {}),
+      ...(multiAgentReasoningEffort ? { multiAgentReasoningEffort } : {}),
+      ...(priority !== undefined ? { priority } : {}),
     })
   }
   return models
@@ -246,12 +370,16 @@ function positiveInt(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : undefined
 }
 
-function stringValue(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined
 }
 
-function uniqueStrings(values: readonly string[]): string[] {
-  return [...new Set(values)]
+function booleanValue(value: unknown): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

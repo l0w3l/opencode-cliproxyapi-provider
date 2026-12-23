@@ -6,6 +6,7 @@ import {
   isAnthropicNpm,
   normalizedKeys,
   type RawModelCatalog,
+  type RawModelCost,
   type RawModelMetadata,
 } from "./metadata.js"
 import type { PluginProtocol } from "./options.js"
@@ -48,7 +49,7 @@ export function buildModels(input: BuildModelsInput): Model.Info[] {
   const providerID = Provider.ID.make(input.providerID)
   const providerPackage = basePackage(input.protocol)
   const codex = createCodexLookup(input.codexCatalog)
-  const models: Model.Info[] = []
+  const built: Array<{ readonly model: Model.Info; readonly index: number; readonly priority: number }> = []
 
   for (const item of input.catalog) {
     const modelID = Model.ID.make(item.id)
@@ -64,7 +65,8 @@ export function buildModels(input: BuildModelsInput): Model.Info[] {
     const hasMetadata = Boolean(known || raw || codexEntry)
 
     const inferredType = inferType(item.id)
-    const knownType = normalizeType(known?.type) ?? normalizeType(raw?.type)
+    const knownType =
+      normalizeType(item.type) ?? normalizeType(known?.type) ?? normalizeType(raw?.type)
     const type = inferredType !== "chat" ? inferredType : (knownType ?? "chat")
     const anthropic =
       input.anthropicRouting && (isAnthropicNpm(metadataPackage) || isAnthropicNpm(rawNpm))
@@ -72,6 +74,7 @@ export function buildModels(input: BuildModelsInput): Model.Info[] {
     const packageOverride = modelPackage !== providerPackage ? modelPackage : undefined
 
     const inputModalities = resolveInputModalities({
+      catalogModel: item,
       codex: codexEntry,
       raw,
       known,
@@ -88,8 +91,8 @@ export function buildModels(input: BuildModelsInput): Model.Info[] {
       capabilities = nonChat.capabilities
       variants = []
     } else {
-      const tools = raw?.toolCall ?? known?.capabilities.tools ?? true
-      const temperature = raw?.temperature ?? known?.capabilities.temperature
+      const tools = item.toolCall ?? raw?.toolCall ?? known?.capabilities.tools ?? true
+      const temperature = item.temperature ?? raw?.temperature ?? known?.capabilities.temperature
       capabilities = {
         tools,
         input: inputModalities,
@@ -103,14 +106,19 @@ export function buildModels(input: BuildModelsInput): Model.Info[] {
         known,
         raw,
         codex: codexEntry,
+        catalogModel: item,
         hasMetadata,
       })
     }
 
-    const name = codexEntry?.name ?? raw?.name ?? known?.name ?? displayName(item.id)
-    const family = raw?.family ?? known?.family
-    const released = raw?.released ?? known?.time.released ?? 0
-    const limit = resolveLimits({ codex: codexEntry, raw, known })
+    const name = item.name ?? codexEntry?.name ?? raw?.name ?? known?.name ?? displayName(item.id)
+    const family = item.family ?? raw?.family ?? known?.family
+    const released = item.released ?? raw?.released ?? known?.time.released ?? 0
+    const limit = resolveLimits({ catalogModel: item, codex: codexEntry, raw, known })
+    const defaultVariant = resolveDefaultVariant(
+      item.defaultReasoningLevel ?? codexEntry?.defaultReasoningLevel,
+      variants,
+    )
 
     const model: Model.Info = {
       ...Model.Info.default(providerID, modelID),
@@ -123,16 +131,22 @@ export function buildModels(input: BuildModelsInput): Model.Info[] {
       ...(packageOverride ? { package: packageOverride } : {}),
       capabilities,
       variants,
+      ...(defaultVariant ? { experimental: { defaultVariant } } : {}),
       time: released > 0 ? { released } : { released: 0 },
-      cost: [],
-      status: "active",
+      cost: resolveCost({ raw, known }),
+      status: resolveStatus({ raw, known }),
       enabled: true,
       limit,
     }
-    models.push(model)
+    built.push({
+      model,
+      index: built.length,
+      priority: finiteNumber(item.priority) ?? finiteNumber(codexEntry?.priority) ?? 100,
+    })
   }
 
-  return models
+  built.sort((a, b) => a.priority - b.priority || a.index - b.index)
+  return built.map((entry) => entry.model)
 }
 
 function nonChatCapabilities(
@@ -176,21 +190,27 @@ function packageForType(type: string, anthropic: boolean, fallback: string): str
 }
 
 function resolveLimits(input: {
+  catalogModel?: CatalogModel
   codex?: CodexModel
   raw?: RawModelMetadata
   known?: Model.Info
 }): Model.Info["limit"] {
   const context =
+    positiveInt(input.catalogModel?.limit?.context) ??
     positiveInt(input.codex?.context) ??
     positiveInt(input.raw?.limit?.context) ??
     positiveInt(input.known?.limit.context) ??
     200_000
   const output =
+    positiveInt(input.catalogModel?.limit?.output) ??
     positiveInt(input.codex?.output) ??
     positiveInt(input.raw?.limit?.output) ??
     positiveInt(input.known?.limit.output) ??
     32_000
-  const rawInputLimit = positiveInt(input.raw?.limit?.input) ?? positiveInt(input.known?.limit.input)
+  const rawInputLimit =
+    positiveInt(input.catalogModel?.limit?.input) ??
+    positiveInt(input.raw?.limit?.input) ??
+    positiveInt(input.known?.limit.input)
   // An input cap at or above the context window adds nothing and could contradict a configured context override.
   const inputLimit =
     rawInputLimit !== undefined && rawInputLimit < context ? rawInputLimit : undefined
@@ -202,6 +222,7 @@ function resolveLimits(input: {
 }
 
 function resolveInputModalities(input: {
+  catalogModel?: CatalogModel
   codex?: CodexModel
   raw?: RawModelMetadata
   known?: Model.Info
@@ -209,24 +230,40 @@ function resolveInputModalities(input: {
   hasMetadata: boolean
 }): string[] {
   const sources = [
+    input.catalogModel?.inputModalities,
     input.codex?.inputModalities,
     input.raw?.inputModalities,
     input.known?.capabilities.input,
   ]
-  let hasImage: boolean | undefined
   for (const source of sources) {
-    if (source && source.length > 0) {
-      hasImage = source.some((item) => item.toLowerCase().startsWith("image"))
-      break
-    }
+    const normalized = normalizeInputModalities(source)
+    if (normalized) return normalized
   }
-  if (hasImage === undefined && input.raw?.attachment !== undefined) {
+  let hasImage: boolean | undefined
+  if (input.raw?.attachment !== undefined) {
     hasImage = input.raw.attachment
   }
   if (hasImage === undefined && !input.hasMetadata) {
     hasImage = /^(?:claude|gemini|gpt)/i.test(input.modelID)
   }
   return hasImage ? ["text", "image"] : ["text"]
+}
+
+function normalizeInputModalities(values: readonly string[] | undefined): string[] | undefined {
+  if (!values) return undefined
+  const extras: string[] = []
+  let hasText = false
+  for (const value of values) {
+    const normalized = value.trim().toLowerCase()
+    if (normalized === "") continue
+    if (normalized === "text") {
+      hasText = true
+      continue
+    }
+    if (!extras.includes(normalized)) extras.push(normalized)
+  }
+  if (!hasText && extras.length === 0) return undefined
+  return ["text", ...extras]
 }
 
 function buildVariants(input: {
@@ -236,6 +273,7 @@ function buildVariants(input: {
   known?: Model.Info
   raw?: RawModelMetadata
   codex?: CodexModel
+  catalogModel?: CatalogModel
   hasMetadata: boolean
 }): Model.Info["variants"] {
   const known = input.known
@@ -285,23 +323,13 @@ function collectReasoning(input: {
   known?: Model.Info
   raw?: RawModelMetadata
   codex?: CodexModel
+  catalogModel?: CatalogModel
 }): ReasoningEvidence | undefined {
-  const codex = input.codex
-  if (codex && (codex.thinkingSupported !== undefined || codex.reasoningLevels !== undefined)) {
-    if (codex.thinkingSupported === false) {
-      return { supported: false, efforts: [], fromMetadata: true }
-    }
-    const efforts = codex.reasoningLevels ? normalizeEfforts(codex.reasoningLevels) : undefined
-    return {
-      supported: codex.thinkingSupported ?? (efforts && efforts.length > 0 ? true : undefined),
-      ...(efforts !== undefined ? { efforts } : {}),
-      toggle: false,
-      ...(codex.multiAgentReasoningEffort
-        ? { multiAgentEffort: codex.multiAgentReasoningEffort }
-        : {}),
-      fromMetadata: true,
-    }
-  }
+  const catalogReasoning = effortModelReasoning(input.catalogModel)
+  if (catalogReasoning) return catalogReasoning
+
+  const codexReasoning = effortModelReasoning(input.codex)
+  if (codexReasoning) return codexReasoning
 
   const raw = input.raw
   if (raw && (raw.reasoning !== undefined || raw.reasoningOptions !== undefined)) {
@@ -356,6 +384,81 @@ function collectReasoning(input: {
   }
 
   return undefined
+}
+
+function effortModelReasoning(
+  entry:
+    | {
+        readonly thinkingSupported?: boolean
+        readonly reasoningLevels?: readonly string[]
+        readonly multiAgentReasoningEffort?: string
+      }
+    | undefined,
+): ReasoningEvidence | undefined {
+  if (!entry) return undefined
+  if (entry.thinkingSupported === undefined && entry.reasoningLevels === undefined) return undefined
+  if (entry.thinkingSupported === false) {
+    return { supported: false, efforts: [], fromMetadata: true }
+  }
+  const efforts = entry.reasoningLevels ? normalizeEfforts(entry.reasoningLevels) : undefined
+  return {
+    supported: entry.thinkingSupported ?? (efforts && efforts.length > 0 ? true : undefined),
+    ...(efforts !== undefined ? { efforts } : {}),
+    toggle: false,
+    ...(entry.multiAgentReasoningEffort
+      ? { multiAgentEffort: entry.multiAgentReasoningEffort }
+      : {}),
+    fromMetadata: true,
+  }
+}
+
+function resolveDefaultVariant(
+  level: string | undefined,
+  variants: Model.Info["variants"],
+): Model.Info["variants"][number]["id"] | undefined {
+  const normalized = level?.trim().toLowerCase()
+  if (!normalized) return undefined
+  return variants.find((variant) => String(variant.id).toLowerCase() === normalized)?.id
+}
+
+function resolveCost(input: {
+  raw?: RawModelMetadata
+  known?: Model.Info
+}): Model.Info["cost"] {
+  if (input.raw?.cost && input.raw.cost.length > 0) {
+    return input.raw.cost.map(rawCostEntry)
+  }
+  return input.known ? cloneCost(input.known.cost) : []
+}
+
+function rawCostEntry(entry: RawModelCost): Model.Info["cost"][number] {
+  return {
+    ...(entry.tier ? { tier: { type: "context" as const, size: entry.tier.size } } : {}),
+    input: entry.input,
+    output: entry.output,
+    cache: { read: entry.cacheRead ?? 0, write: entry.cacheWrite ?? 0 },
+  } as unknown as Model.Info["cost"][number]
+}
+
+function cloneCost(cost: Model.Info["cost"]): Model.Info["cost"] {
+  return cost.map((entry) => ({
+    ...entry,
+    ...(entry.tier ? { tier: { ...entry.tier } } : {}),
+    cache: { ...entry.cache },
+  }))
+}
+
+function resolveStatus(input: {
+  raw?: RawModelMetadata
+  known?: Model.Info
+}): Model.Info["status"] {
+  return input.raw?.status ?? normalizeStatus(input.known?.status) ?? "active"
+}
+
+function normalizeStatus(value: unknown): Model.Info["status"] | undefined {
+  return value === "alpha" || value === "beta" || value === "deprecated" || value === "active"
+    ? value
+    : undefined
 }
 
 function anthropicVariants(efforts: readonly string[], toggle: boolean): Model.Info["variants"] {
@@ -591,4 +694,8 @@ export function displayName(modelID: string): string {
 
 function positiveInt(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : undefined
+}
+
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined
 }

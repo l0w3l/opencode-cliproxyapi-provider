@@ -77,6 +77,12 @@ Model overrides can be placed under `providers.cliproxyapi.models`:
 }
 ```
 
+## Model metadata
+
+Discovered models are enriched with display names, context/output limits, input modalities, reasoning levels, and a default reasoning variant from CLIProxyAPI's Codex catalog (`/v1/models?client_version=...`). Cost and model status come from OpenCode's models.dev catalog or `modelMetadataURL`. Models are ordered by CLIProxyAPI priority when available.
+
+Extended `/v1/models` fields are also recognized when provided by a fork or response interceptor: `display_name`, `family`, `type`, `context_length`/`max_context_length`, `max_completion_tokens`/`max_tokens`, `input_modalities`/`supportedInputModalities`, `supported_reasoning_levels`/`thinking`, `default_reasoning_level`, `multi_agent_reasoning_effort`, `reasoning`, `tool_call`, `temperature`, `created`/`created_at`, and `priority`.
+
 ## Tools
 
 - `cliproxyapi_refresh` — refresh models from CLIProxyAPI.
