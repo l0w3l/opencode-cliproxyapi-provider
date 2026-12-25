@@ -20,7 +20,7 @@
 opencode plugin add opencode-cliproxyapi-provider@latest
 ```
 
-Затем выполните `/connect` в TUI или Desktop (или `opencode auth login`), выберите **CLIProxyAPI**, укажите адрес сервера (по умолчанию подставлен локальный `http://localhost:8317/v1`) и вставьте API-ключ. Модели появятся в `/models`.
+Затем выполните `/connect` в TUI или Desktop (или `opencode auth login`), выберите **CLIProxyAPI**, укажите адрес сервера (по умолчанию подставлен локальный `http://127.0.0.1:8317/v1`) и вставьте API-ключ. Модели появятся в `/models`.
 
 Чтобы задать адрес сервера или ключ через конфиг, отредактируйте `~/.config/opencode/opencode.jsonc`:
 
@@ -47,7 +47,7 @@ opencode plugin add opencode-cliproxyapi-provider@latest
 
 | Опция | По умолчанию | Описание |
 | --- | --- | --- |
-| `baseURL` | `http://localhost:8317/v1` | Адрес CLIProxyAPI с `/v1` или без. Скрывает запрос URL в `/connect`. |
+| `baseURL` | `http://127.0.0.1:8317/v1` | Адрес CLIProxyAPI с `/v1` или без. Скрывает запрос URL в `/connect`. |
 | `apiKey` | — | API-ключ CLIProxyAPI. |
 | `providerID` | `cliproxyapi` | ID провайдера в `providerID/modelID`. |
 | `providerName` | `CLIProxyAPI` | Отображаемое имя в `/models` и `/connect`. |
@@ -55,6 +55,8 @@ opencode plugin add opencode-cliproxyapi-provider@latest
 | `anthropicRouting` | `true` | Anthropic-модели отправлять через `/v1/messages`. |
 | `modelMetadataURL` | выключено | Необязательный URL `api.json` models.dev для дополнительных метаданных. |
 | `modelCost` | `false` | Прокидывать цены моделей из models.dev, чтобы OpenCode считал стоимость токенов. |
+| `managementApiKey` | — | Необязательный ключ Management API CLIProxyAPI для `cliproxyapi_limits`, блока лимитов в сайдбаре TUI и slash-команд. Также поддерживаются `CLIPROXY_MANAGEMENT_API_KEY` / `CLIPROXY_MANAGEMENT_KEY`. |
+| `managementBaseURL` | из `baseURL` | Необязательный адрес корня сервера CLIProxyAPI для Management API. |
 | `codexCatalog` | `true` | Использовать Codex-каталог CLIProxyAPI для лимитов и reasoning-уровней. |
 | `codexClientVersion` | `0.171.0` | `client_version` для Codex-каталога; `false` отключает его. |
 | `discoveryTimeoutMs` | `10000` | Таймаут запросов обнаружения. |
@@ -88,6 +90,14 @@ opencode plugin add opencode-cliproxyapi-provider@latest
 
 - `cliproxyapi_refresh` — обновить список моделей из CLIProxyAPI.
 - `cliproxyapi_status` — показать статус провайдера и последнюю ошибку обнаружения.
+- `cliproxyapi_limits` — показать состояние OAuth-аккаунтов, окна квот и агрегированный остаток лимитов из Management API (нужен `managementApiKey` или `CLIPROXY_MANAGEMENT_API_KEY`).
+
+Если ключ Management API настроен, в сайдбаре TUI рядом с блоком **Context** появляется блок **Limits** с агрегированными окнами лимитов подписок. Лимиты Codex берутся из пассивных наблюдений заголовков ответов, которые CLIProxyAPI уже хранит для каждого credential (`quota.signals` / `model_quotas`) — так же, как официальный клиент Codex использует заголовки `x-codex-primary-*` и `x-codex-secondary-*`. Прямой запрос к `chatgpt.com/backend-api/wham/usage` используется только если подходящих пассивных наблюдений нет. Серверный плагин кеширует снимок на 30 минут, а таймеры сброса в сайдбаре считаются локально без лишних запросов к API. Автоматические обновления запускаются после активности в сессии (не чаще раза в 10 минут) или при наступлении времени сброса квоты; при открытии сайдбара используется свежий кеш, а ручные slash-команды принудительно запрашивают обновление.
+
+Slash-команды в TUI и Desktop (GUI-часть для Desktop запрашивает capability `server-rpc`):
+
+- `/cliproxyapi-limits` (алиас `/cpa-limits` в TUI) — компактный обзор общих лимитов пула, процентов и времени сброса.
+- `/cliproxyapi-accounts` (алиас `/cpa-accounts` в TUI) — подробное состояние каждого аккаунта, окна квот, время сброса и метрики использования.
 
 ## Если что-то не работает
 

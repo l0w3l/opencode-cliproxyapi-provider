@@ -20,7 +20,7 @@ OpenCode V2 plugin that connects [CLIProxyAPI](https://github.com/router-for-me/
 opencode plugin add opencode-cliproxyapi-provider@latest
 ```
 
-Then run `/connect` in the TUI or Desktop (or `opencode auth login`), select **CLIProxyAPI**, set the server URL (prefilled with the local default `http://localhost:8317/v1`) and paste your API key. Models will appear in `/models`.
+Then run `/connect` in the TUI or Desktop (or `opencode auth login`), select **CLIProxyAPI**, set the server URL (prefilled with the local default `http://127.0.0.1:8317/v1`) and paste your API key. Models will appear in `/models`.
 
 To configure the server URL or API key through config, edit `~/.config/opencode/opencode.jsonc`:
 
@@ -47,7 +47,7 @@ Existing `providers.cliproxyapi` settings (`settings.baseURL`, `settings.apiKey`
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `baseURL` | `http://localhost:8317/v1` | CLIProxyAPI URL, with or without `/v1`. Hides the URL prompt in `/connect`. |
+| `baseURL` | `http://127.0.0.1:8317/v1` | CLIProxyAPI URL, with or without `/v1`. Hides the URL prompt in `/connect`. |
 | `apiKey` | — | CLIProxyAPI API key. |
 | `providerID` | `cliproxyapi` | Provider ID used in `providerID/modelID`. |
 | `providerName` | `CLIProxyAPI` | Display name in `/models` and `/connect`. |
@@ -55,6 +55,8 @@ Existing `providers.cliproxyapi` settings (`settings.baseURL`, `settings.apiKey`
 | `anthropicRouting` | `true` | Route models with Anthropic metadata through `/v1/messages`. |
 | `modelMetadataURL` | disabled | Optional models.dev `api.json` URL for extra metadata. |
 | `modelCost` | `false` | Propagate model pricing from models.dev so OpenCode can estimate token costs. |
+| `managementApiKey` | — | Optional CLIProxyAPI Management API key for `cliproxyapi_limits`, the TUI sidebar limits block, and slash commands. Also `CLIPROXY_MANAGEMENT_API_KEY` / `CLIPROXY_MANAGEMENT_KEY`. |
+| `managementBaseURL` | derived from `baseURL` | Optional CLIProxyAPI server root for the Management API. |
 | `codexCatalog` | `true` | Use CLIProxyAPI's Codex catalog for limits and reasoning levels. |
 | `codexClientVersion` | `0.171.0` | `client_version` for the Codex catalog; `false` disables it. |
 | `discoveryTimeoutMs` | `10000` | Discovery request timeout. |
@@ -88,6 +90,14 @@ Extended `/v1/models` fields are also recognized when provided by a fork or resp
 
 - `cliproxyapi_refresh` — refresh models from CLIProxyAPI.
 - `cliproxyapi_status` — show provider status and last discovery error.
+- `cliproxyapi_limits` — show OAuth account health, quota windows, and aggregated remaining limits from the Management API (requires `managementApiKey` or `CLIPROXY_MANAGEMENT_API_KEY`).
+
+When the Management API key is configured, the TUI sidebar shows a **Limits** block with aggregated subscription quota windows next to the **Context** block. Codex quota windows are read from the passive response-header observations CLIProxyAPI already stores per credential (`quota.signals` / `model_quotas`), the same way the official Codex client uses `x-codex-primary-*` and `x-codex-secondary-*` response headers. The direct `chatgpt.com/backend-api/wham/usage` call is used only when no usable passive observation exists. The server plugin caches the snapshot for 30 minutes, and the sidebar computes reset countdowns locally without extra API requests. Automatic refreshes are triggered by session activity (throttled to once every 10 minutes) or when a quota reset time passes; opening the sidebar reuses a fresh cache, and manual slash commands force a refresh.
+
+Slash commands in the TUI and Desktop (Desktop GUI part requests the `server-rpc` capability):
+
+- `/cliproxyapi-limits` (TUI alias `/cpa-limits`) — compact overview of aggregated pool limits, percentages, and reset times.
+- `/cliproxyapi-accounts` (TUI alias `/cpa-accounts`) — detailed per-account health, quota windows, reset times, and usage metrics.
 
 ## Troubleshooting
 

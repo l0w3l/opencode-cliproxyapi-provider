@@ -4,8 +4,8 @@ export declare const CONNECT_BASE_URL_FIELD: {
     readonly key: "baseURL";
     readonly title: "CLIProxyAPI URL";
     readonly description: "URL of the CLIProxyAPI server. The default works for a local instance.";
-    readonly placeholder: "http://localhost:8317/v1";
-    readonly default: "http://localhost:8317/v1";
+    readonly placeholder: "http://127.0.0.1:8317/v1";
+    readonly default: "http://127.0.0.1:8317/v1";
     readonly pattern: "^https?://\\S+$";
     readonly required: false;
 };

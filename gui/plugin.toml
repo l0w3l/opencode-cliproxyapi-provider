@@ -1,0 +1,8 @@
+#:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "cliproxyapi-opencode"
+name = "CLIProxyAPI Limits"
+version = "1.3.0"
+contract = "1.22"
+entry = "init.js"
+description = "Show CLIProxyAPI pool limits and account quota details"
+capabilities = ["server-rpc"]

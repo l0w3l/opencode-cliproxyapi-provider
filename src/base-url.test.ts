@@ -130,8 +130,9 @@ describe("credentialBaseURL", () => {
 
 describe("normalizeOptionalBaseURL", () => {
   test("normalizes valid values and ignores invalid ones", () => {
-    expect(normalizeOptionalBaseURL("http://localhost:8317")).toBe(DEFAULT_BASE_URL)
-    expect(normalizeOptionalBaseURL(" http://localhost:8317/v1 ")).toBe(DEFAULT_BASE_URL)
+    expect(normalizeOptionalBaseURL("http://127.0.0.1:8317")).toBe(DEFAULT_BASE_URL)
+    expect(normalizeOptionalBaseURL(" http://127.0.0.1:8317/v1 ")).toBe(DEFAULT_BASE_URL)
+    expect(normalizeOptionalBaseURL("http://localhost:8317")).toBe("http://localhost:8317/v1")
     expect(normalizeOptionalBaseURL("")).toBeUndefined()
     expect(normalizeOptionalBaseURL("mailto:test@example.com")).toBeUndefined()
   })

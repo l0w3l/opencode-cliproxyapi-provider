@@ -24,7 +24,7 @@ describe("readOptions", () => {
       refreshIntervalMs: DEFAULT_REFRESH_INTERVAL_MS,
       retryIntervalMs: DEFAULT_RETRY_INTERVAL_MS,
     })
-    expect(DEFAULT_BASE_URL).toBe("http://localhost:8317/v1")
+    expect(DEFAULT_BASE_URL).toBe("http://127.0.0.1:8317/v1")
     expect(readOptions({ discoveryTimeoutMs: -1, refreshIntervalMs: "fast" }).discoveryTimeoutMs).toBe(
       DEFAULT_DISCOVERY_TIMEOUT_MS,
     )
@@ -40,6 +40,8 @@ describe("readOptions", () => {
       anthropicRouting: false,
       modelMetadataURL: "https://metadata.test/api.json",
       modelCost: true,
+      managementApiKey: " mgmt-secret ",
+      managementBaseURL: " http://cliproxy.test:8317 ",
       codexCatalog: false,
       discoveryTimeoutMs: 2500.9,
       refreshIntervalMs: 1000,
@@ -54,6 +56,8 @@ describe("readOptions", () => {
       anthropicRouting: false,
       modelMetadataURL: "https://metadata.test/api.json",
       modelCost: true,
+      managementApiKey: "mgmt-secret",
+      managementBaseURL: "http://cliproxy.test:8317",
       codexCatalog: false,
       discoveryTimeoutMs: 2500,
       refreshIntervalMs: 1000,

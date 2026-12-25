@@ -9,14 +9,29 @@ import {
   type CodexModel,
 } from "./catalog.js"
 import { KnownCatalog } from "./known.js"
+import {
+  buildManagementSidebarData,
+  deriveManagementBaseURL,
+  fetchManagementSnapshot,
+  formatManagementDetails,
+  formatManagementError,
+  formatManagementOverview,
+  formatManagementSnapshot,
+  managementSnapshotHasDueReset,
+  type ManagementSnapshot,
+} from "./management.js"
 import { fetchRawModelCatalog, type RawModelCatalog } from "./metadata.js"
 import { basePackage, buildModels } from "./models.js"
 import { readOptions, stringOption, type PluginOptions } from "./options.js"
+import { CLIProxyApiRpc } from "./rpc.js"
 
 const PLUGIN_ID = "opencode-cliproxyapi-provider"
 const STARTUP_WAIT_MS = 2_500
 const CONFIG_SYNC_DEBOUNCE_MS = 150
 const RAW_METADATA_TTL_MS = 60 * 60 * 1000
+const MANAGEMENT_CACHE_TTL_MS = 30 * 60 * 1000
+const MANAGEMENT_BACKGROUND_MIN_INTERVAL_MS = 10 * 60 * 1000
+const MANAGEMENT_FORCE_MIN_INTERVAL_MS = 5 * 1000
 const EVENT_TYPES = [
   "config.updated",
   "integration.updated",
@@ -94,6 +109,12 @@ export const CLIProxyAPIPlugin = Plugin.define({
     let lastCodexWarning = ""
     let lastMetadataWarning = ""
     let lastAppliedFingerprint: string | undefined
+    let lastManagementSnapshot: ManagementSnapshot | undefined
+    let lastManagementError: string | undefined
+    let lastManagementAttemptAt = 0
+    let managementInflight: Promise<ManagementLoadResult> | undefined
+    let providerReloadTimer: ReturnType<typeof setTimeout> | undefined
+    let pendingProviderFingerprint: string | undefined
     let lastOutcome: RefreshOutcome = {
       ok: false,
       baseURL: state.baseURL,
@@ -191,6 +212,50 @@ export const CLIProxyAPIPlugin = Plugin.define({
           return { content: formatStatus() }
         },
       })
+      editor.add({
+        name: "cliproxyapi_limits",
+        description:
+          "Show CLIProxyAPI OAuth account health and remaining quota limits from the Management API.",
+        input: { type: "object", properties: {}, additionalProperties: false },
+        async execute() {
+          const result = await loadManagement()
+          return {
+            content:
+              "snapshot" in result
+                ? formatManagementSnapshot(result.snapshot)
+                : result.error,
+          }
+        },
+      })
+    })
+
+    await ctx.rpc.register(CLIProxyApiRpc, {
+      limits: async (input) => {
+        const result = await loadManagement(parseManagementLoadOptions(input))
+        if (!("snapshot" in result)) {
+          return {
+            text: result.error,
+            sidebar: {
+              fetchedAt: 0,
+              pools: [],
+              ...(result.configured ? { error: "Limits unavailable" } : {}),
+            },
+          }
+        }
+        return {
+          text: formatManagementOverview(result.snapshot),
+          sidebar: buildManagementSidebarData(result.snapshot),
+        }
+      },
+      accounts: async (input) => {
+        const result = await loadManagement(parseManagementLoadOptions(input))
+        return {
+          text:
+            "snapshot" in result
+              ? formatManagementDetails(result.snapshot)
+              : result.error,
+        }
+      },
     })
 
     async function resolveActiveCredential(): Promise<{
@@ -334,12 +399,46 @@ export const CLIProxyAPIPlugin = Plugin.define({
       }
     }
 
-    async function safeProviderReload() {
+    async function safeProviderReload(): Promise<boolean> {
       try {
         await ctx.provider.reload()
+        return true
       } catch (error) {
         logWarn(`Failed to reload providers: ${errorMessage(error)}`)
+        return false
       }
+    }
+
+    function scheduleProviderReloadRetry(fingerprint: string) {
+      pendingProviderFingerprint = fingerprint
+      if (stopped || providerReloadTimer) return
+      providerReloadTimer = setTimeout(() => {
+        providerReloadTimer = undefined
+        void retryPendingProviderReload()
+      }, 3_000)
+      unref(providerReloadTimer)
+    }
+
+    async function retryPendingProviderReload() {
+      if (stopped || pendingProviderFingerprint === undefined) return
+      const fingerprint = pendingProviderFingerprint
+      if (await safeProviderReload()) {
+        if (pendingProviderFingerprint === fingerprint) pendingProviderFingerprint = undefined
+        lastAppliedFingerprint = fingerprint
+        return
+      }
+      if (!stopped && pendingProviderFingerprint !== undefined) {
+        scheduleProviderReloadRetry(pendingProviderFingerprint)
+      }
+    }
+
+    async function applyProviderReload(fingerprint: string) {
+      if (await safeProviderReload()) {
+        pendingProviderFingerprint = undefined
+        lastAppliedFingerprint = fingerprint
+        return
+      }
+      scheduleProviderReloadRetry(fingerprint)
     }
 
     async function safeIntegrationReload() {
@@ -452,8 +551,7 @@ export const CLIProxyAPIPlugin = Plugin.define({
           [...state.codex.entries()],
         ])
         if (rawUpdated || appliedFingerprint !== lastAppliedFingerprint) {
-          await safeProviderReload()
-          lastAppliedFingerprint = appliedFingerprint
+          await applyProviderReload(appliedFingerprint)
         }
 
         const signature = `${state.baseURL}|${state.catalog.map((model) => model.id).join(",")}`
@@ -537,8 +635,131 @@ export const CLIProxyAPIPlugin = Plugin.define({
       return `CLIProxyAPI refresh failed for ${outcome.baseURL}: ${outcome.error ?? "unknown error"}`
     }
 
+    function resolveManagementApiKey(): string | undefined {
+      const configured = options.managementApiKey
+        ? expandEnvTemplate(options.managementApiKey)
+        : undefined
+      return (
+        configured ??
+        stringOption(process.env.CLIPROXY_MANAGEMENT_API_KEY) ??
+        stringOption(process.env.CLIPROXY_MANAGEMENT_KEY)
+      )
+    }
+
+    function resolveManagementBase(): string {
+      return deriveManagementBaseURL(state.baseURL, options.managementBaseURL)
+    }
+
+    type ManagementLoadOptions = {
+      readonly force?: boolean
+      readonly background?: boolean
+    }
+
+    type ManagementLoadResult =
+      | { readonly snapshot: ManagementSnapshot }
+      | { readonly error: string; readonly configured: boolean }
+
+    function parseManagementLoadOptions(input: unknown): ManagementLoadOptions {
+      if (typeof input !== "object" || input === null) return {}
+      const record = input as { readonly refresh?: unknown; readonly background?: unknown }
+      if (record.refresh === true) return { force: true }
+      if (record.background === true) return { background: true }
+      return {}
+    }
+
+    async function loadManagement(
+      loadOptions: ManagementLoadOptions = {},
+    ): Promise<ManagementLoadResult> {
+      const apiKey = resolveManagementApiKey()
+      if (!apiKey) {
+        return {
+          configured: false,
+          error:
+            "CLIProxyAPI Management API is not configured. Set managementApiKey in plugin options or CLIPROXY_MANAGEMENT_API_KEY.",
+        }
+      }
+
+      const now = Date.now()
+      if (lastManagementSnapshot) {
+        const snapshot = lastManagementSnapshot
+        const attemptAge = now - lastManagementAttemptAt
+        const dueReset = managementSnapshotHasDueReset(snapshot, now)
+        if (loadOptions.force) {
+          if (attemptAge < MANAGEMENT_FORCE_MIN_INTERVAL_MS) return { snapshot }
+        } else if (loadOptions.background) {
+          if (
+            (dueReset && attemptAge < MANAGEMENT_FORCE_MIN_INTERVAL_MS) ||
+            (!dueReset && attemptAge < MANAGEMENT_BACKGROUND_MIN_INTERVAL_MS)
+          ) {
+            return { snapshot }
+          }
+        } else if (
+          now - snapshot.fetchedAt < MANAGEMENT_CACHE_TTL_MS &&
+          !dueReset
+        ) {
+          return { snapshot }
+        } else if (dueReset && attemptAge < MANAGEMENT_FORCE_MIN_INTERVAL_MS) {
+          return { snapshot }
+        }
+      } else if (lastManagementError) {
+        const attemptAge = now - lastManagementAttemptAt
+        const minInterval = loadOptions.force
+          ? MANAGEMENT_FORCE_MIN_INTERVAL_MS
+          : loadOptions.background
+            ? MANAGEMENT_BACKGROUND_MIN_INTERVAL_MS
+            : MANAGEMENT_FORCE_MIN_INTERVAL_MS
+        if (attemptAge < minInterval) {
+          return { configured: true, error: lastManagementError }
+        }
+      }
+
+      if (managementInflight) return managementInflight
+
+      let managementBaseURL: string
+      try {
+        managementBaseURL = resolveManagementBase()
+      } catch (error) {
+        return { configured: true, error: formatManagementError(error) }
+      }
+
+      lastManagementAttemptAt = Date.now()
+      const promise = (async (): Promise<ManagementLoadResult> => {
+        try {
+          const snapshot = await fetchManagementSnapshot({
+            managementBaseURL,
+            apiKey,
+            timeoutMs: options.discoveryTimeoutMs,
+            signal: lifecycle.signal,
+          })
+          lastManagementSnapshot = snapshot
+          lastManagementError = undefined
+          return { snapshot }
+        } catch (error) {
+          const message = formatManagementError(error)
+          if (message !== lastManagementError) logWarn(`Management API: ${message}`)
+          lastManagementError = message
+          return { configured: true, error: message }
+        }
+      })()
+      managementInflight = promise
+      try {
+        return await promise
+      } finally {
+        if (managementInflight === promise) managementInflight = undefined
+      }
+    }
+
     function formatStatus(): string {
       const keyState = state.apiKey ? "configured" : "not configured"
+      const managementKey = resolveManagementApiKey()
+      let managementState = "not configured"
+      if (managementKey) {
+        try {
+          managementState = `configured (${resolveManagementBase()})`
+        } catch {
+          managementState = "configured (invalid URL)"
+        }
+      }
       const lines = [
         `Provider: ${state.providerName} (${state.providerID})`,
         `Base URL: ${state.baseURL}`,
@@ -546,10 +767,17 @@ export const CLIProxyAPIPlugin = Plugin.define({
         `API key: ${keyState}`,
         `Metadata: OpenCode models.dev catalog${options.modelMetadataURL ? ` + ${options.modelMetadataURL}` : ""}`,
         `Model cost: ${options.modelCost ? "enabled" : "disabled"}`,
+        `Management API: ${managementState}`,
         `Codex catalog: ${options.codexCatalog ? `enabled (client_version=${options.codexClientVersion})` : "disabled"}`,
         `Discovered models: ${state.catalog.length}`,
         `Last successful refresh: ${state.lastSuccessAt ? new Date(state.lastSuccessAt).toISOString() : "never"}`,
         `Last attempt: ${state.lastAttemptAt ? new Date(state.lastAttemptAt).toISOString() : "never"}`,
+        ...(lastManagementSnapshot
+          ? [
+              `Last limits refresh: ${new Date(lastManagementSnapshot.fetchedAt).toISOString()} (${lastManagementSnapshot.accounts.length} accounts)`,
+            ]
+          : []),
+        ...(lastManagementError ? [`Last limits error: ${lastManagementError}`] : []),
         ...(state.lastError ? [`Last error: ${state.lastError}`] : []),
         ...(state.catalog.length > 0
           ? [`Model IDs: ${state.catalog.map((model) => model.id).join(", ")}`]
@@ -586,8 +814,11 @@ export const CLIProxyAPIPlugin = Plugin.define({
       lifecycle.abort()
       if (timer) clearTimeout(timer)
       if (syncTimer) clearTimeout(syncTimer)
+      if (providerReloadTimer) clearTimeout(providerReloadTimer)
       timer = undefined
       syncTimer = undefined
+      providerReloadTimer = undefined
+      pendingProviderFingerprint = undefined
     }
   },
 })
@@ -612,6 +843,35 @@ export type {
 } from "./metadata.js"
 export { buildModels, displayName } from "./models.js"
 export type { BuildModelsInput } from "./models.js"
+export {
+  buildManagementSidebarData,
+  deriveManagementBaseURL,
+  fetchManagementSnapshot,
+  formatManagementDetails,
+  formatManagementError,
+  formatManagementOverview,
+  formatManagementSidebarLines,
+  formatManagementSnapshot,
+  managementSnapshotHasDueReset,
+  ManagementRequestError,
+  maskEmail,
+  renderManagementSidebarLines,
+} from "./management.js"
+export type {
+  ManagementAccount,
+  ManagementAccountState,
+  ManagementFetchInput,
+  ManagementPool,
+  ManagementPoolWindow,
+  ManagementQuotaMetric,
+  ManagementQuotaWindow,
+  ManagementSidebarData,
+  ManagementSidebarLine,
+  ManagementSidebarPool,
+  ManagementSidebarTone,
+  ManagementSidebarWindow,
+  ManagementSnapshot,
+} from "./management.js"
 export { readOptions } from "./options.js"
 export type { PluginOptions, PluginProtocol } from "./options.js"
 

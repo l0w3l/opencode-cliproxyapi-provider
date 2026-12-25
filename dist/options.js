@@ -1,4 +1,4 @@
-export const DEFAULT_BASE_URL = "http://localhost:8317/v1";
+export const DEFAULT_BASE_URL = "http://127.0.0.1:8317/v1";
 export const DEFAULT_PROVIDER_ID = "cliproxyapi";
 export const DEFAULT_PROVIDER_NAME = "CLIProxyAPI";
 export const DEFAULT_DISCOVERY_TIMEOUT_MS = 10_000;
@@ -12,6 +12,8 @@ export function readOptions(input) {
     const providerID = stringOption(raw.providerID) ?? DEFAULT_PROVIDER_ID;
     const providerName = stringOption(raw.providerName) ?? DEFAULT_PROVIDER_NAME;
     const modelMetadataURL = raw.modelMetadataURL === false ? undefined : stringOption(raw.modelMetadataURL);
+    const managementApiKey = stringOption(raw.managementApiKey);
+    const managementBaseURL = stringOption(raw.managementBaseURL);
     const codexDisabled = raw.codexCatalog === false || raw.codexClientVersion === false;
     return {
         ...(explicitURL ? { baseURL: explicitURL } : {}),
@@ -22,6 +24,8 @@ export function readOptions(input) {
         anthropicRouting: raw.anthropicRouting !== false,
         ...(modelMetadataURL ? { modelMetadataURL } : {}),
         modelCost: raw.modelCost === true,
+        ...(managementApiKey ? { managementApiKey } : {}),
+        ...(managementBaseURL ? { managementBaseURL } : {}),
         codexCatalog: !codexDisabled,
         codexClientVersion: stringOption(raw.codexClientVersion) ?? DEFAULT_CODEX_CLIENT_VERSION,
         discoveryTimeoutMs: numberOption(raw.discoveryTimeoutMs, DEFAULT_DISCOVERY_TIMEOUT_MS),
